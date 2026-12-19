@@ -10,6 +10,9 @@ public static class ApoConfigBuilder
     /// Capa de corrección: cada audífono recibe su preset solo en su propio dispositivo; el resto
     /// (monitores, parlantes) queda sin EQ. El <c>Device: all</c> final restablece el filtro de dispositivo
     /// para que lo que se añada después (por ejemplo en <c>config.txt</c>) no herede el último bloque.
+    /// Nota: <c>Device:</c> de APO coincide por subcadena y no admite exclusiones, a diferencia de
+    /// <c>ExcludePatterns</c>. No importa en la práctica porque APO solo procesa los dispositivos en los
+    /// que se instaló (las salidas de los audífonos); si se instalara en un canal excluido, también recibiría la EQ.
     /// </summary>
     public static string Build(IEnumerable<HeadphoneProfile> headphones)
     {

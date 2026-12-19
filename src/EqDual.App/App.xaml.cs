@@ -31,18 +31,30 @@ public partial class App : Application
         };
 
         Log.Info($"EqDual {typeof(App).Assembly.GetName().Version} iniciando");
-        var store = SettingsStore.Default;
-        var settings = store.Load();
+        try
+        {
+            var store = SettingsStore.Default;
+            var settings = store.Load();
 
-        _tray = new TrayIcon(
-            openSettings: () => OpenInShell(store.FilePath),
-            openLog: () => OpenInShell(Log.FilePath),
-            exit: Shutdown);
+            var tray = new TrayIcon(
+                openSettings: () => OpenInShell(store.FilePath),
+                openLog: () => OpenInShell(Log.FilePath),
+                exit: Shutdown);
+            _tray = tray;
 
-        _host = new AppHost(settings);
-        _host.CurrentChanged += match => Dispatcher.BeginInvoke(() => _tray.Update(match));
-        _host.Start();
-        _tray.Update(_host.Current);
+            _host = new AppHost(settings);
+            _host.CurrentChanged += match => Dispatcher.BeginInvoke(() => tray.Update(match));
+            _host.Start();
+            tray.Update(_host.Current);
+        }
+        catch (Exception ex)
+        {
+            // Sin esto la app quedaría viva sin icono y bloqueando nuevas instancias
+            Log.Error($"Fallo al iniciar: {ex}");
+            MessageBox.Show($"EqDual no pudo iniciar:\n{ex.Message}\n\nDetalles en {Log.FilePath}",
+                "EqDual", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

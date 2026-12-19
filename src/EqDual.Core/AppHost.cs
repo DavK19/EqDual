@@ -15,6 +15,8 @@ public sealed class AppHost : IDisposable
     private readonly AppSettings _settings;
     private readonly DeviceService _devices = new();
     private string? _lastHeadphone;
+    private string? _appliedOutputId;
+    private string? _appliedMicId;
 
     /// <summary>Audífono activo, o <c>null</c> si no hay ninguno conectado.</summary>
     public HeadphoneMatch? Current { get; private set; }
@@ -64,24 +66,30 @@ public sealed class AppHost : IDisposable
             }
 
             Current = match;
-
-            // Solo se actúa cuando cambia el audífono: así no se pelea con un cambio manual de salida
-            if (match?.Profile.Name == _lastHeadphone) return;
+            var headphoneChanged = match?.Profile.Name != _lastHeadphone;
             _lastHeadphone = match?.Profile.Name;
+
+            if (headphoneChanged)
+                Log.Info(match is null
+                    ? "Ningún audífono configurado conectado"
+                    : $"Audífono detectado: {match.Profile.Name} ({match.Output.Name})");
 
             if (match is null)
             {
-                Log.Info("Ningún audífono configurado conectado");
+                _appliedOutputId = _appliedMicId = null;
             }
-            else
+            else if (_settings.SwitchDefaultDevices)
             {
-                Log.Info($"Audífono detectado: {match.Profile.Name} ({match.Output.Name})");
-                if (_settings.SwitchDefaultDevices)
-                {
-                    _devices.TrySetDefault(match.Output);
-                    if (match.Microphone is not null) _devices.TrySetDefault(match.Microphone);
-                }
+                // Cada dispositivo se aplica una sola vez y solo se marca si salió bien: así no se pelea
+                // con un cambio manual, pero sí se aplica un micrófono que aparece después que la salida
+                // o se reintenta un cambio que falló
+                if (match.Output.Id != _appliedOutputId && _devices.TrySetDefault(match.Output))
+                    _appliedOutputId = match.Output.Id;
+                if (match.Microphone is { } mic && mic.Id != _appliedMicId && _devices.TrySetDefault(mic))
+                    _appliedMicId = mic.Id;
             }
+
+            if (!headphoneChanged) return;
         }
         CurrentChanged?.Invoke(Current);
     }

@@ -28,9 +28,9 @@ public static class Log
                 File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{level}] {message}{Environment.NewLine}");
             }
         }
-        catch (IOException)
+        catch (Exception)
         {
-            // El registro nunca debe tumbar la app
+            // El registro nunca debe tumbar la app (archivo bloqueado, solo lectura, sin permisos...)
         }
     }
 }
