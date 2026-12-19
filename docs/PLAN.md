@@ -104,11 +104,14 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
       (y desactivar `EnableTrace` de APO, activado durante la prueba).
 
 ### Fase 1 — Núcleo: dispositivos y EQ base · `v0.1.0`
-- [ ] `DeviceService`: listar, detectar conexión/desconexión por eventos, cambiar salida y micrófono predeterminados.
-- [ ] Reglas dispositivo → audífono (patrones `UGREEN`, `Arctis Nova 5`) en settings.
-- [ ] `ApoConfigWriter` con la capa de corrección.
-- [ ] Icono de bandeja con estado (audífono activo) y salir.
-- [ ] Migración: desactivar la tarea `AudioAutoSwitch` al validar que la app hace lo mismo.
+- [x] `DeviceService`: listar, detectar conexión/desconexión por eventos, cambiar salida y micrófono predeterminados.
+- [x] Reglas dispositivo → audífono (patrones `UGREEN`, `Arctis Nova 5`) en settings.
+- [x] `ApoConfigBuilder` + escritura atómica de `active.txt` con la capa de corrección.
+- [x] Icono de bandeja con estado (verde/gris + audífono activo en el tooltip y el menú) y salir.
+- [x] Verificado con el usuario (2026-12-19): cambio IEMs ↔ Nova 5 en ambas direcciones con la tarea
+      `AudioAutoSwitch` detenida. Reposo: ~68 MB (Debug), sin consumo de CPU entre eventos.
+- [ ] Arranque con Windows (adelantado de la Fase 4: sin él no se puede retirar la tarea).
+- [ ] Migración: eliminar la tarea `AudioAutoSwitch` una vez que la app arranque sola.
 
 ### Fase 2 — Perfiles por app · `v0.2.0`
 - [ ] `ForegroundWatcher` + `ProfileResolver`.
