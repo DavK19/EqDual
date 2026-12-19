@@ -11,7 +11,8 @@ $env:DOTNET_NOLOGO = '1'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $raiz = (Resolve-Path "$PSScriptRoot\..").Path
 # Ruta absoluta y sin barra final, para poder compararla con la ruta del proceso abierto
-$Destino = [IO.Path]::GetFullPath($Destino).TrimEnd('\')
+# (relativa a la carpeta actual de PowerShell, no a la del proceso .NET)
+$Destino = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destino).TrimEnd('\')
 $exe = Join-Path $Destino 'EqDual.exe'
 
 # Solo se cierra la copia instalada (no una que se este ejecutando desde la carpeta de desarrollo)
