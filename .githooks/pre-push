@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hook de git: compila y corre los tests antes de cada push (ver scripts/pre-push-check.ps1).
+# Se activa una vez por clon con:  git config core.hooksPath .githooks
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(git rev-parse --show-toplevel)/scripts/pre-push-check.ps1"
