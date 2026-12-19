@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-push-check.ps1\"",
+            "timeout": 300,
+            "statusMessage": "Compilando y corriendo tests antes del push..."
+          }
+        ]
+      }
+    ]
+  }
+}
