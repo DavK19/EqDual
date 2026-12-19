@@ -1,0 +1,158 @@
+# EqDual — Plan de implementación
+
+App de escritorio ligera para Windows que funciona como interfaz de **Equalizer APO** y
+reemplaza a SteelSeries GG/Sonar en lo que respecta a presets de audio.
+
+## Objetivos
+
+- **Ligera**: residente en la bandeja con ~25–40 MB de RAM; sin sondeos periódicos (todo por eventos).
+- **Sin latencia añadida**: no usa dispositivos virtuales; el audio sigue yendo directo al audífono
+  y Equalizer APO lo procesa como hoy.
+- **Reemplaza** la tarea programada `AudioAutoSwitch` y el script `auto-switch.ps1`.
+
+## Stack
+
+| Pieza | Elección | Motivo |
+|---|---|---|
+| Lenguaje / runtime | C# · .NET 10 (LTS) | Librerías maduras para audio de Windows, compila rápido |
+| Interfaz | WPF | Nativa de Windows, sin navegador embebido |
+| Audio | [NAudio](https://github.com/naudio/NAudio) (`NAudio.Wasapi`) | Dispositivos, notificaciones y volumen por app |
+| Dispositivo predeterminado | Interfaz COM `IPolicyConfig` (no documentada, la misma que usan AudioDeviceCmdlets/SoundSwitch) | Windows no ofrece API pública para esto |
+| Bandeja | [H.NotifyIcon.Wpf](https://github.com/HavenDV/H.NotifyIcon) | Icono y menú de bandeja para WPF |
+| Tests | xUnit | Lógica pura (generación de config, reglas de perfiles, ChatMix) |
+| Persistencia | JSON en `%AppData%\EqDual\settings.json` | Simple y fácil de respaldar |
+
+## Arquitectura
+
+```
+EqDual.App (WPF)                 EqDual.Core (lógica, sin UI)
+─────────────────                ─────────────────────────────────────────
+TrayIcon / menú        ──────►   AppHost (orquesta servicios y estado)
+MainWindow (se crea             ├─ DeviceService        dispositivos + notificaciones + cambiar predeterminado
+  al abrir y se destruye        ├─ ForegroundWatcher    SetWinEventHook(EVENT_SYSTEM_FOREGROUND) → nombre del .exe
+  al cerrar → libera RAM)       ├─ ProfileResolver      .exe activo → preset de uso
+Hotkeys (RegisterHotKey)        ├─ ApoConfigWriter      genera eqdual\active.txt (escritura atómica)
+Autostart (HKCU\...\Run)        ├─ ChatMixService       volumen por proceso: Discord ↔ resto
+                                ├─ PresetLibrary        lee presets de corrección y de uso
+                                └─ SettingsStore        JSON
+```
+
+### Cómo se aplica la EQ: dos capas
+
+1. **Corrección del audífono** (AutoEq, siempre activa): depende del dispositivo conectado.
+2. **Preset de uso** (Plano, Pasos, Música, Voces, Películas…): depende de la app en primer plano.
+
+`config.txt` de Equalizer APO queda fijo con una sola línea que incluye el archivo que genera la app:
+
+```
+Include: eqdual\active.txt
+```
+
+y la app reescribe `active.txt` cuando cambia algo, por ejemplo:
+
+```
+# Generado por EqDual — no editar a mano
+Device: UGREEN
+Include: correction\TruthearGate.txt
+Device: Arctis Nova 5
+Include: correction\ArctisNova5.txt
+Device: UGREEN;Arctis Nova 5
+Preamp: -3.5 dB          # compensación automática del preset de uso
+Include: use\Pasos.txt
+Device: all
+```
+
+- **Compensación de ganancia**: el preamp extra se calcula a partir del mayor realce del preset de uso,
+  para evitar saturación (distorsión) al apilar las dos capas.
+- **Permisos**: `C:\Program Files\EqualizerAPO\config\eqdual\` recibe permiso de escritura para el usuario
+  **una sola vez** (requiere admin en ese momento). Después la app nunca vuelve a pedir admin.
+- **Escritura atómica**: se escribe un archivo temporal y se reemplaza, para que APO nunca lea un archivo a medias.
+
+### Perfiles por app
+
+- Regla: `nombre.exe` → preset de uso. Ejemplos: `cs2.exe` → Pasos, `chrome.exe` → Música.
+- **Perfil por defecto** cuando la app activa no tiene regla (configurable: "Plano" o "mantener el último").
+- Se ignoran la propia app, el escritorio y la barra de tareas, para no cambiar el preset al hacer alt-tab
+  o abrir el menú Inicio.
+- Antirrebote de ~300 ms para evitar cambios en ráfaga.
+- Limitación conocida (opción A): el preset afecta a todo lo que suena en ese momento; si juegas con YouTube
+  de fondo, YouTube también suena con el preset del juego. La EQ simultánea queda para la opción C (v2+).
+
+### ChatMix (opción B)
+
+- Slider de -100 (todo chat) a +100 (todo juego); en 0 ambos al 100 %.
+- **Lado chat**: procesos configurables, por defecto `Discord.exe`.
+- **Lado juego**: el resto de sesiones de audio del dispositivo activo.
+- Se aplica también a sesiones nuevas (cuando un proceso empieza a sonar).
+- Atajos globales para mover el slider (por ejemplo Ctrl+Alt+← / →).
+- Al cerrar la app se restauran los volúmenes al 100 %.
+
+## Fases y versiones
+
+Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
+
+### Fase 0 — Base del proyecto · `v0.0.x`
+- [x] Repo privado, solución (`Core`, `App`, `Tests`), configuración común.
+- [ ] CI con GitHub Actions: compilar y correr tests en cada push.
+- [ ] **Prueba de concepto crítica**: confirmar que APO recarga al modificar `eqdual\active.txt`
+      (archivo incluido en subcarpeta). Si no lo hiciera, alternativa: tocar `config.txt` tras cada cambio.
+- [ ] Script de configuración inicial (una vez, admin): crear `eqdual\`, dar permisos, mover presets,
+      dejar `config.txt` con el `Include`.
+
+### Fase 1 — Núcleo: dispositivos y EQ base · `v0.1.0`
+- [ ] `DeviceService`: listar, detectar conexión/desconexión por eventos, cambiar salida y micrófono predeterminados.
+- [ ] Reglas dispositivo → audífono (patrones `UGREEN`, `Arctis Nova 5`) en settings.
+- [ ] `ApoConfigWriter` con la capa de corrección.
+- [ ] Icono de bandeja con estado (audífono activo) y salir.
+- [ ] Migración: desactivar la tarea `AudioAutoSwitch` al validar que la app hace lo mismo.
+
+### Fase 2 — Perfiles por app · `v0.2.0`
+- [ ] `ForegroundWatcher` + `ProfileResolver`.
+- [ ] Presets de uso iniciales: Plano, Pasos, Música, Voces, Películas.
+- [ ] Compensación automática de preamp.
+- [ ] Menú de bandeja: preset actual y forzar uno manualmente ("bloquear preset").
+
+### Fase 3 — ChatMix · `v0.3.0`
+- [ ] `ChatMixService` (volumen por proceso).
+- [ ] Slider en la ventana y en el menú de bandeja, más atajos globales.
+
+### Fase 4 — Interfaz y pulido · `v0.4.0`
+- [ ] Ventana principal: estado, lista de perfiles (agregar regla eligiendo de las apps abiertas), slider.
+- [ ] Arranque con Windows (`HKCU\...\Run`).
+- [ ] Publicación: ejecutable único, dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
+- [ ] Medir RAM y CPU en reposo y documentar resultados.
+
+### v1.0 — Uso diario estable
+- [ ] Una semana de uso real sin incidencias → `v1.0.0`.
+
+## Ideas para después de v1
+
+- Editor gráfico de EQ paramétrico con curva en vivo.
+- Buscador e importador de **AutoEq** (descarga de `ParametricEQ.txt` por modelo).
+- Importar presets personalizados propios de SteelSeries GG.
+- Micrófono: EQ y supresión de ruido (RNNoise como plugin VST en APO).
+- Audio espacial con HeSuVi.
+- Opción C: EQ simultánea juego/chat con dispositivos virtuales (evaluar latencia real antes).
+- Soporte para más audífonos / segundo PC (exportar e importar configuración).
+
+## Fuentes de presets
+
+- **AutoEq** — `github.com/jaakkopasanen/AutoEq`: miles de correcciones en formato APO (de aquí salen los actuales).
+- Mediciones: oratory1990, Rtings, Crinacle, bases de datos de squig.link.
+- Presets de uso: propios, definidos como capas sobre la corrección.
+
+## Pruebas
+
+- **Automáticas (xUnit)**: generación de `active.txt`, compensación de preamp, resolución de perfiles,
+  curva del ChatMix, lectura y escritura de settings.
+- **Manuales** (lista de verificación por release): cambiar de audífono, alt-tab entre juego y navegador,
+  ChatMix con Discord en llamada, reinicio del PC, desconexión en caliente.
+
+## Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| APO no recarga al cambiar un archivo incluido | Prueba en Fase 0; alternativa: actualizar la fecha de `config.txt` |
+| `IPolicyConfig` es una API no documentada | Es estable desde Windows 7 y la usa medio ecosistema; aislada en una sola clase |
+| Juegos con anti-cheat y hooks | Solo se usa `SetWinEventHook` fuera de proceso (no inyecta nada en el juego) |
+| Cambios de preset audibles (clic) | Antirrebote; APO aplica la nueva config sin cortes en la mayoría de casos — verificar |

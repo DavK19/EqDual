@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EqDual.App/EqDual.App.csproj" />
+    <Project Path="src/EqDual.Core/EqDual.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EqDual.Core.Tests/EqDual.Core.Tests.csproj" />
+  </Folder>
+</Solution>

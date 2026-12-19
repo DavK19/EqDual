@@ -1,0 +1,29 @@
+# EqDual
+
+Interfaz ligera para **Equalizer APO** en Windows: corrección automática por audífono,
+presets por aplicación y ChatMix (Discord ↔ juego) sin dispositivos virtuales ni latencia.
+
+> Estado: en desarrollo (Fase 0). Ver el [plan de implementación](docs/PLAN.md).
+
+## Requisitos
+
+- Windows 10/11
+- [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) instalado en los audífonos a usar
+- .NET 10 SDK (para compilar)
+
+## Compilar
+
+```powershell
+dotnet build EqDual.slnx
+dotnet test EqDual.slnx
+dotnet run --project src/EqDual.App
+```
+
+## Estructura
+
+```
+src/EqDual.Core         Lógica: dispositivos, perfiles, config de APO, ChatMix
+src/EqDual.App          Interfaz WPF + bandeja
+tests/EqDual.Core.Tests Tests de la lógica
+docs/PLAN.md            Plan y hoja de ruta
+```
