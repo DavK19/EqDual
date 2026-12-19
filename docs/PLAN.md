@@ -93,11 +93,15 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 
 ### Fase 0 — Base del proyecto · `v0.0.x`
 - [x] Repo privado, solución (`Core`, `App`, `Tests`), configuración común.
-- [ ] CI con GitHub Actions: compilar y correr tests en cada push.
-- [ ] **Prueba de concepto crítica**: confirmar que APO recarga al modificar `eqdual\active.txt`
-      (archivo incluido en subcarpeta). Si no lo hiciera, alternativa: tocar `config.txt` tras cada cambio.
-- [ ] Script de configuración inicial (una vez, admin): crear `eqdual\`, dar permisos, mover presets,
-      dejar `config.txt` con el `Include`.
+- [x] CI con GitHub Actions: compilar y correr tests en cada push.
+- [x] **Prueba de concepto crítica** (2026-12-19): APO **recarga en caliente** al reemplazar
+      `eqdual\active.txt` (escritura atómica: archivo temporal + reemplazo, como usuario sin admin).
+      Verificado de oído con un `Preamp: -25 dB` temporal. No hace falta tocar `config.txt`.
+- [x] Configuración inicial aplicada a mano en este PC (una vez, admin): `eqdual\` con permiso de
+      modificación para el usuario, `correction\` con los presets, `config.txt` → `Include: eqdual\active.txt`
+      (respaldo en `config.txt.pre-eqdual`).
+- [ ] Convertir esa configuración inicial en un script/acción de la app para el segundo PC
+      (y desactivar `EnableTrace` de APO, activado durante la prueba).
 
 ### Fase 1 — Núcleo: dispositivos y EQ base · `v0.1.0`
 - [ ] `DeviceService`: listar, detectar conexión/desconexión por eventos, cambiar salida y micrófono predeterminados.
