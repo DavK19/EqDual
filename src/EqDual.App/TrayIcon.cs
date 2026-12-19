@@ -22,7 +22,15 @@ internal sealed class TrayIcon : IDisposable
         menu.Items.Add(_estado);
         menu.Items.Add(new Separator());
         var autostart = new MenuItem { Header = "Iniciar con Windows", IsCheckable = true };
-        menu.Opened += (_, _) => autostart.IsChecked = Autostart.IsEnabled; // refleja cambios externos
+        menu.Opened += (_, _) => // se lee al abrir el menú para reflejar cambios externos
+        {
+            var state = Autostart.State;
+            autostart.IsChecked = state == AutostartState.On;
+            autostart.IsEnabled = state != AutostartState.OtherCopy;
+            autostart.Header = state == AutostartState.OtherCopy
+                ? "Iniciar con Windows (registrada otra copia)"
+                : "Iniciar con Windows";
+        };
         autostart.Click += (_, _) => Autostart.Set(autostart.IsChecked);
         menu.Items.Add(autostart);
         menu.Items.Add(Item("Abrir configuración (settings.json)", openSettings));

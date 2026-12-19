@@ -3,6 +3,16 @@ using Microsoft.Win32;
 
 namespace EqDual.App;
 
+internal enum AutostartState
+{
+    /// <summary>No hay ninguna entrada de arranque.</summary>
+    Off,
+    /// <summary>La entrada apunta a este mismo ejecutable.</summary>
+    On,
+    /// <summary>La entrada apunta a otra copia (por ejemplo, la instalada mientras se ejecuta una de desarrollo).</summary>
+    OtherCopy,
+}
+
 /// <summary>Arranque con Windows mediante <c>HKCU\...\Run</c> (solo el usuario actual, sin admin).</summary>
 internal static class Autostart
 {
@@ -11,20 +21,26 @@ internal static class Autostart
 
     private static string Command => $"\"{Environment.ProcessPath}\"";
 
-    /// <summary>Activo solo si apunta a este mismo ejecutable (una copia de desarrollo no cuenta como activa).</summary>
-    public static bool IsEnabled
+    public static AutostartState State
     {
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return string.Equals(key?.GetValue(ValueName) as string, Command, StringComparison.OrdinalIgnoreCase);
+            var value = key?.GetValue(ValueName) as string;
+            if (string.IsNullOrEmpty(value)) return AutostartState.Off;
+            return string.Equals(value, Command, StringComparison.OrdinalIgnoreCase) ? AutostartState.On : AutostartState.OtherCopy;
         }
     }
 
+    /// <summary>
+    /// Activa o desactiva el arranque de esta copia. Nunca toca una entrada que pertenece a otra copia,
+    /// para que una versión de desarrollo no deje sin arranque a la instalada.
+    /// </summary>
     public static void Set(bool enabled)
     {
         try
         {
+            if (State == AutostartState.OtherCopy) return;
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
             if (enabled) key.SetValue(ValueName, Command);
             else key.DeleteValue(ValueName, throwOnMissingValue: false);

@@ -10,6 +10,8 @@ $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [En
 $env:DOTNET_NOLOGO = '1'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $raiz = (Resolve-Path "$PSScriptRoot\..").Path
+# Ruta absoluta y sin barra final, para poder compararla con la ruta del proceso abierto
+$Destino = [IO.Path]::GetFullPath($Destino).TrimEnd('\')
 $exe = Join-Path $Destino 'EqDual.exe'
 
 # Solo se cierra la copia instalada (no una que se este ejecutando desde la carpeta de desarrollo)
@@ -20,14 +22,18 @@ if ($abierta) {
     $abierta | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
 }
 
-Write-Host "Publicando en $Destino ..."
-# Dependiente del runtime (.NET 10 Desktop Runtime) y con ReadyToRun para arrancar mas rapido
-& dotnet publish (Join-Path $raiz 'src\EqDual.App\EqDual.App.csproj') -c Release -r win-x64 `
-    --self-contained false -p:PublishReadyToRun=true -o $Destino -v q
-if ($LASTEXITCODE -ne 0) { throw 'dotnet publish fallo' }
-
-if ($abierta) {
-    Write-Host 'Abriendo la version nueva...'
-    Start-Process $exe
+try {
+    Write-Host "Publicando en $Destino ..."
+    # Dependiente del runtime (.NET 10 Desktop Runtime) y con ReadyToRun para arrancar mas rapido
+    & dotnet publish (Join-Path $raiz 'src\EqDual.App\EqDual.App.csproj') -c Release -r win-x64 `
+        --self-contained false -p:PublishReadyToRun=true -o $Destino -v q
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish fallo' }
+    Write-Host "Listo: $exe"
 }
-Write-Host "Listo: $exe"
+finally {
+    # Aunque la publicacion falle, la app que estaba abierta vuelve a abrirse (la version anterior)
+    if ($abierta -and (Test-Path $exe)) {
+        Write-Host 'Abriendo EqDual de nuevo...'
+        Start-Process $exe
+    }
+}
