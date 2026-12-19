@@ -113,7 +113,7 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Arranque con Windows (adelantado de la Fase 4): opción en el menú de la bandeja (`HKCU\...\Run`).
 - [x] `scripts/publish.ps1`: instala en `%LocalAppData%\Programs\EqDual` (Release, ReadyToRun, ~4 MB).
 - [x] Migración: tarea `AudioAutoSwitch` eliminada (2026-12-19). `C:\Users\Juand\eq-dual` queda como respaldo.
-- [ ] Confirmar tras un reinicio que la app arranca sola → tag `v0.1.0`.
+- [x] Confirmado tras reiniciar (2026-12-19): la app arranca sola → tag `v0.1.0`.
 
 ### Fase 2 — Perfiles por app · `v0.2.0`
 - [ ] `ForegroundWatcher` + `ProfileResolver`.
