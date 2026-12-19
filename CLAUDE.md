@@ -16,7 +16,12 @@ Plan, fases y arquitectura: `docs/PLAN.md` (mantenerlo al día al cerrar cada ta
 
 ## Antes de cada push (obligatorio)
 1. `dotnet build EqDual.slnx` y `dotnet test EqDual.slnx` en verde.
-   Un hook (`.claude/hooks/pre-push-check.ps1`) lo comprueba y **bloquea el push** si falla.
+   El hook de git `.githooks/pre-push` (que llama a `scripts/pre-push-check.ps1`) lo comprueba y
+   **bloquea el push** si hay cambios sin commitear, no compila o falla un test. Commit y push van
+   en comandos separados. Compilar el proyecto activa el hook en cualquier clon
+   (`core.hooksPath = .githooks`); antes del primer push en un clon nuevo, comprobarlo con
+   `git config --get core.hooksPath`.
+   **Nunca** usar `git push --no-verify` ni desactivar el hook para saltarse la comprobación.
 2. **Review del diff** con `/code-review` (nivel `medium`) sobre lo que se va a subir.
 3. Resumirle al usuario los hallazgos y lo que se corrigió antes de hacer push.
    Si un hallazgo no se corrige, decir por qué.

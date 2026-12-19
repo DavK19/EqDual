@@ -12,4 +12,11 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
+
+  <!-- Activa el hook pre-push del repo en cualquier clon al compilar (idempotente, no falla sin git) -->
+  <Target Name="ActivarHooksDeGit" BeforeTargets="Build"
+          Condition="Exists('$(MSBuildThisFileDirectory).git') And '$(CI)' != 'true'">
+    <Exec Command="git config core.hooksPath .githooks" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ContinueOnError="true" StandardOutputImportance="low" />
+  </Target>
 </Project>

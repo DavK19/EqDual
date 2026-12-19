@@ -13,6 +13,12 @@ presets por aplicación y ChatMix (Discord ↔ juego) sin dispositivos virtuales
 
 ## Compilar
 
+Una vez por clon, activar el hook que compila y corre los tests antes de cada push:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
 ```powershell
 dotnet build EqDual.slnx
 dotnet test EqDual.slnx
