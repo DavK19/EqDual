@@ -1,3 +1,4 @@
+using System.IO;
 using EqDual.Core.Util;
 using Microsoft.Win32;
 
@@ -28,8 +29,19 @@ internal static class Autostart
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
             var value = key?.GetValue(ValueName) as string;
             if (string.IsNullOrEmpty(value)) return AutostartState.Off;
-            return string.Equals(value, Command, StringComparison.OrdinalIgnoreCase) ? AutostartState.On : AutostartState.OtherCopy;
+            if (string.Equals(value, Command, StringComparison.OrdinalIgnoreCase)) return AutostartState.On;
+            // Una entrada que apunta a una copia movida o borrada cuenta como desactivada (y se puede reemplazar)
+            return File.Exists(ExePath(value)) ? AutostartState.OtherCopy : AutostartState.Off;
         }
+    }
+
+    /// <summary>Ruta del ejecutable de una entrada de Run: <c>"C:\ruta\app.exe" --args</c> o <c>C:\ruta\app.exe</c>.</summary>
+    private static string ExePath(string command)
+    {
+        var c = command.Trim();
+        if (!c.StartsWith('"')) return c;
+        var end = c.IndexOf('"', 1);
+        return end > 0 ? c[1..end] : c.Trim('"');
     }
 
     /// <summary>
