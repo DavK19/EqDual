@@ -21,6 +21,10 @@ internal sealed class TrayIcon : IDisposable
         var menu = new ContextMenu();
         menu.Items.Add(_estado);
         menu.Items.Add(new Separator());
+        var autostart = new MenuItem { Header = "Iniciar con Windows", IsCheckable = true };
+        menu.Opened += (_, _) => autostart.IsChecked = Autostart.IsEnabled; // refleja cambios externos
+        autostart.Click += (_, _) => Autostart.Set(autostart.IsChecked);
+        menu.Items.Add(autostart);
         menu.Items.Add(Item("Abrir configuración (settings.json)", openSettings));
         menu.Items.Add(Item("Abrir registro", openLog));
         menu.Items.Add(new Separator());

@@ -14,6 +14,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <AssemblyName>EqDual</AssemblyName>
+    <RootNamespace>EqDual.App</RootNamespace>
   </PropertyGroup>
 
 </Project>

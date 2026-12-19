@@ -25,6 +25,17 @@ dotnet test EqDual.slnx
 dotnet run --project src/EqDual.App
 ```
 
+## Instalar en el PC
+
+Requiere el [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (viene incluido con el SDK).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/publish.ps1
+```
+
+Instala en `%LocalAppData%\Programs\EqDual` (si ya estaba abierta, la actualiza y la reabre).
+Después, en el menú de la bandeja: **Iniciar con Windows**.
+
 ## Estructura
 
 ```

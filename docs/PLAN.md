@@ -110,8 +110,10 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Icono de bandeja con estado (verde/gris + audífono activo en el tooltip y el menú) y salir.
 - [x] Verificado con el usuario (2026-12-19): cambio IEMs ↔ Nova 5 en ambas direcciones con la tarea
       `AudioAutoSwitch` detenida. Reposo: ~68 MB (Debug), sin consumo de CPU entre eventos.
-- [ ] Arranque con Windows (adelantado de la Fase 4: sin él no se puede retirar la tarea).
-- [ ] Migración: eliminar la tarea `AudioAutoSwitch` una vez que la app arranque sola.
+- [x] Arranque con Windows (adelantado de la Fase 4): opción en el menú de la bandeja (`HKCU\...\Run`).
+- [x] `scripts/publish.ps1`: instala en `%LocalAppData%\Programs\EqDual` (Release, ReadyToRun, ~4 MB).
+- [x] Migración: tarea `AudioAutoSwitch` eliminada (2026-12-19). `C:\Users\Juand\eq-dual` queda como respaldo.
+- [ ] Confirmar tras un reinicio que la app arranca sola → tag `v0.1.0`.
 
 ### Fase 2 — Perfiles por app · `v0.2.0`
 - [ ] `ForegroundWatcher` + `ProfileResolver`.
@@ -125,7 +127,7 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 
 ### Fase 4 — Interfaz y pulido · `v0.4.0`
 - [ ] Ventana principal: estado, lista de perfiles (agregar regla eligiendo de las apps abiertas), slider.
-- [ ] Arranque con Windows (`HKCU\...\Run`).
+- [x] Arranque con Windows (`HKCU\...\Run`) — hecho en la Fase 1.
 - [ ] Publicación: ejecutable único, dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
 - [ ] Medir RAM y CPU en reposo y documentar resultados.
 
