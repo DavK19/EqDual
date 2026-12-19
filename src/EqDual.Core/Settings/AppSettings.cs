@@ -22,6 +22,25 @@ public sealed class AppSettings
     /// <summary>Si se cambian la salida y el micrófono predeterminados de Windows al detectar un audífono.</summary>
     public bool SwitchDefaultDevices { get; set; } = true;
 
+    /// <summary>Reglas por app: ejecutable → preset de uso (por ejemplo <c>"cs2.exe": "Pasos"</c>).</summary>
+    public Dictionary<string, string> AppRules { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Preset para las apps sin regla.</summary>
+    public string DefaultUsePreset { get; set; } = "Plano";
+
+    /// <summary>Si las apps sin regla mantienen el preset anterior en lugar de volver al de defecto.</summary>
+    public bool KeepLastWhenNoRule { get; set; }
+
+    /// <summary>
+    /// Procesos que no cambian el preset al pasar a primer plano: escritorio, barra de tareas,
+    /// menú Inicio, búsqueda, la propia app... (así abrir la bandeja no cambia la EQ).
+    /// </summary>
+    public List<string> IgnoredProcesses { get; set; } =
+    [
+        "explorer.exe", "ShellExperienceHost.exe", "StartMenuExperienceHost.exe", "SearchHost.exe",
+        "SearchApp.exe", "LockApp.exe", "ShellHost.exe", "EqDual.exe",
+    ];
+
     /// <summary>Carpeta que gestiona la app dentro de la configuración de Equalizer APO.</summary>
     public string ApoEqDualDirectory { get; set; } = @"C:\Program Files\EqualizerAPO\config\eqdual";
 }

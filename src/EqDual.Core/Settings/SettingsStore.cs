@@ -51,6 +51,12 @@ public sealed class SettingsStore(string path)
             .Select(h => string.IsNullOrWhiteSpace(h.Name) ? h with { Name = h.DevicePattern } : h)
             .ToList();
         s.ExcludePatterns = (s.ExcludePatterns ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        s.IgnoredProcesses = (s.IgnoredProcesses ?? defaults.IgnoredProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        // Las reglas se comparan sin distinguir mayúsculas (CS2.exe == cs2.exe); el JSON no conserva el comparador
+        s.AppRules = new Dictionary<string, string>(
+            (s.AppRules ?? []).Where(r => !string.IsNullOrWhiteSpace(r.Key) && !string.IsNullOrWhiteSpace(r.Value)),
+            StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(s.DefaultUsePreset)) s.DefaultUsePreset = defaults.DefaultUsePreset;
         if (string.IsNullOrWhiteSpace(s.ApoEqDualDirectory)) s.ApoEqDualDirectory = defaults.ApoEqDualDirectory;
         return s;
     }

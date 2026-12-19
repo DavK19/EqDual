@@ -116,10 +116,12 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Confirmado tras reiniciar (2026-12-19): la app arranca sola → tag `v0.1.0`.
 
 ### Fase 2 — Perfiles por app · `v0.2.0`
-- [ ] `ForegroundWatcher` + `ProfileResolver`.
-- [ ] Presets de uso iniciales: Plano, Pasos, Música, Voces, Películas.
-- [ ] Compensación automática de preamp.
-- [ ] Menú de bandeja: preset actual y forzar uno manualmente ("bloquear preset").
+- [x] `ForegroundWatcher` (SetWinEventHook fuera de proceso) + `ProfileResolver`.
+- [x] Presets de uso iniciales: Plano, Pasos, Música, Voces, Películas (solo se crean si faltan).
+- [x] Compensación automática de preamp (respuesta real de los biquads) y recálculo al editar un preset.
+- [x] Menú de bandeja: preset actual, forzar uno a mano y "Asignar preset a <última app>".
+- [x] Verificado con el usuario (2026-12-19): cambio instantáneo, manual y por regla, sin cortes.
+      APO carga bien los presets con tilde (`Música.txt`).
 
 ### Fase 3 — ChatMix · `v0.3.0`
 - [ ] `ChatMixService` (volumen por proceso).
@@ -142,6 +144,10 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - Micrófono: EQ y supresión de ruido (RNNoise como plugin VST en APO).
 - Audio espacial con HeSuVi.
 - Opción C: EQ simultánea juego/chat con dispositivos virtuales (evaluar latencia real antes).
+  Junto con ella: **buscar e importar presets de uso ya armados desde fuentes externas** dentro de la app
+  (pedido del usuario, 2026-12-19). Falta investigar qué fuentes hay con formato APO y licencia usable
+  (comunidades de Equalizer APO/Peace, repos de GitHub, squig.link...), y cómo combinarlas con varios
+  presets activos a la vez.
 - Soporte para más audífonos / segundo PC (exportar e importar configuración).
 
 ## Fuentes de presets

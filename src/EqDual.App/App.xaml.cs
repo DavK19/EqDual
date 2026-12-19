@@ -36,16 +36,20 @@ public partial class App : Application
             var store = SettingsStore.Default;
             var settings = store.Load();
 
-            var tray = new TrayIcon(
+            // Se crea en el hilo de la interfaz: el detector de primer plano necesita su bucle de mensajes
+            var host = new AppHost(settings, store);
+            _host = host;
+
+            var tray = new TrayIcon(host,
                 openSettings: () => OpenInShell(store.FilePath),
                 openLog: () => OpenInShell(Log.FilePath),
+                openPresets: () => OpenInShell(host.UsePresetsDirectory),
                 exit: Shutdown);
             _tray = tray;
 
-            _host = new AppHost(settings);
-            _host.CurrentChanged += match => Dispatcher.BeginInvoke(() => tray.Update(match));
-            _host.Start();
-            tray.Update(_host.Current);
+            host.StateChanged += state => Dispatcher.BeginInvoke(() => tray.Update(state));
+            host.Start();
+            tray.Update(host.State);
         }
         catch (Exception ex)
         {
