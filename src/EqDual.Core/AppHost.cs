@@ -333,14 +333,15 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
-        // Las apps vuelven a su volumen normal y se guarda el último valor
-        _chatMixSave.Dispose();
-        SaveChatMix();
-        _chatMix.Restore();
-        _chatMix.Dispose();
+        // Primero se cortan los eventos de dispositivos: un refresco tardío del ChatMix volvería a atenuar
+        _devices.DevicesChanged -= OnDevicesChanged;
+        _devices.Dispose();
         _presetWatcher?.Dispose();
         _presetDebounce?.Dispose();
         _foreground.Dispose();
-        _devices.Dispose();
+        // Se guarda el último valor y las apps vuelven a su volumen normal
+        _chatMixSave.Dispose();
+        SaveChatMix();
+        _chatMix.Dispose();
     }
 }

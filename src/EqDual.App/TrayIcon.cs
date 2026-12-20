@@ -53,7 +53,7 @@ internal sealed class TrayIcon : IDisposable
         };
         _chatMixSlider.MouseWheel += (_, e) =>
         {
-            _host.NudgeChatMix(e.Delta > 0 ? 1 : -1); // rueda arriba = más juego
+            AddWheel(e.Delta); // rueda arriba = más juego
             e.Handled = true;
         };
         var sliderRow = new DockPanel();
@@ -131,8 +131,12 @@ internal sealed class TrayIcon : IDisposable
 
     private void OnWheelOverIcon(int delta)
     {
-        if (!IsCursorOverIcon()) return;
-        // Ruedas de alta resolución mandan fracciones de 120: se acumulan hasta completar un paso
+        if (IsCursorOverIcon()) AddWheel(delta);
+    }
+
+    private void AddWheel(int delta)
+    {
+        // Ruedas de alta resolución y touchpads mandan fracciones de 120: se acumulan hasta completar un paso
         _wheelRemainder += delta;
         var steps = _wheelRemainder / 120;
         if (steps == 0) return;

@@ -51,26 +51,33 @@ public sealed class SettingsStore(string path)
     /// Relee el archivo, aplica solo el cambio indicado y lo guarda: así no se pisan ediciones manuales.
     /// Si el archivo tiene errores no se toca (para no sobrescribir lo que el usuario está editando).
     /// </summary>
-    /// <returns>La configuración guardada, o <c>null</c> si no se pudo.</returns>
+    /// <returns>La configuración con el cambio (aunque no se haya podido escribir), o <c>null</c> si el archivo tiene errores.</returns>
     public AppSettings? TryUpdate(Action<AppSettings> change)
     {
-        if (!TryLoad(out var onDisk))
+        // Varias actualizaciones a la vez (ChatMix desde un timer, reglas desde el menú) se harían
+        // leer-cambiar-escribir intercaladas y una pisaría a la otra
+        lock (_updateLock)
         {
-            Log.Error("settings.json tiene errores: el cambio no se guarda para no sobrescribirlo");
-            return null;
-        }
-        change(onDisk);
-        try
-        {
-            Save(onDisk);
+            if (!TryLoad(out var onDisk))
+            {
+                Log.Error("settings.json tiene errores: el cambio no se guarda para no sobrescribirlo");
+                return null;
+            }
+            change(onDisk);
+            try
+            {
+                Save(onDisk);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // El cambio sigue valiendo en memoria durante esta sesión
+                Log.Error($"No se pudo guardar settings.json: {ex.Message}");
+            }
             return onDisk;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Error($"No se pudo guardar settings.json: {ex.Message}");
-            return null;
-        }
     }
+
+    private readonly object _updateLock = new();
 
     /// <summary>
     /// Un JSON válido editado a mano puede traer listas en null o perfiles incompletos:
