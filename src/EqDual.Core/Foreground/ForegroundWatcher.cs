@@ -75,6 +75,9 @@ public sealed class ForegroundWatcher : IDisposable
         // Respaldo si el proceso no tiene ventana principal con título: la ventana raíz de la que tiene el foco
         // (si es un diálogo, la ventana que lo abrió; nunca el título del propio diálogo)
         var frame = Native.GetAncestor(hwnd, Native.GaRootOwner);
+        // Solo si es del mismo proceso y visible (no la ventana de otro programa ni una oculta de un framework)
+        Native.GetWindowThreadProcessId(frame, out var framePid);
+        if (framePid != pid || !Native.IsWindowVisible(frame)) frame = IntPtr.Zero;
 
         // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
         // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
@@ -108,10 +111,14 @@ public sealed class ForegroundWatcher : IDisposable
         if (VersionNames.GetOrAdd(path, ReadVersionName) is { } name) return name;
         if (WindowNames.TryGetValue(path, out var known) && IsAlive(known.Pid)) return known.Title;
         var title = pid is { } p ? MainWindowTitle(p)?.Trim() : null;
-        if (string.IsNullOrEmpty(title) && window != IntPtr.Zero) title = WindowTitle(window)?.Trim();
-        if (string.IsNullOrEmpty(title) || pid is null) return known.Title ?? Path.GetFileNameWithoutExtension(path);
-        WindowNames[path] = (title, pid.Value);
-        return title;
+        if (!string.IsNullOrEmpty(title))
+        {
+            WindowNames[path] = (title, pid!.Value);
+            return title;
+        }
+        // El título de la ventana de respaldo se usa pero no se guarda: puede ser pasajero ("Cargando…")
+        var fallback = window != IntPtr.Zero ? WindowTitle(window)?.Trim() : null;
+        return !string.IsNullOrEmpty(fallback) ? fallback : known.Title ?? Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>
@@ -197,6 +204,9 @@ public sealed class ForegroundWatcher : IDisposable
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hwnd);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
