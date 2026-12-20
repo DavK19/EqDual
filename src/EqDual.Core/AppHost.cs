@@ -209,7 +209,17 @@ public sealed class AppHost : IDisposable
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
             };
             // Los editores guardan en varios pasos: se espera a que terminen
-            _presetDebounce = new Timer(_ => OnPresetFilesChanged());
+            _presetDebounce = new Timer(_ =>
+            {
+                try
+                {
+                    OnPresetFilesChanged();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Error al procesar el cambio de presets: {ex}");
+                }
+            });
             FileSystemEventHandler onChange = (_, _) => _presetDebounce.Change(TimeSpan.FromMilliseconds(400), Timeout.InfiniteTimeSpan);
             _presetWatcher.Changed += onChange;
             _presetWatcher.Created += onChange;

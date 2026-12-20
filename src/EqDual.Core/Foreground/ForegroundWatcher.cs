@@ -33,7 +33,18 @@ public sealed class ForegroundWatcher : IDisposable
 
     public ForegroundWatcher()
     {
-        _debounceTimer = new Timer(_ => ForegroundChanged?.Invoke(CurrentApp()));
+        _debounceTimer = new Timer(_ =>
+        {
+            // Callback de temporizador del sistema: una excepción sin capturar cerraría la app
+            try
+            {
+                ForegroundChanged?.Invoke(CurrentApp());
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Error al procesar el cambio de app en primer plano: {ex}");
+            }
+        });
         _callback = (_, _, _, _, _, _, _) => _debounceTimer.Change(Debounce, Timeout.InfiniteTimeSpan);
         _hook = Native.SetWinEventHook(Native.EventSystemForeground, Native.EventSystemForeground, IntPtr.Zero,
             _callback, 0, 0, Native.WinEventOutOfContext | Native.WinEventSkipOwnProcess);
@@ -47,7 +58,30 @@ public sealed class ForegroundWatcher : IDisposable
         if (hwnd == IntPtr.Zero) return null;
         Native.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0 || ExePath(pid) is not { } path) return null;
+
+        // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
+        // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
+        if (Path.GetFileName(path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)
+            && StoreAppPid(hwnd, pid) is { } appPid
+            && ExePath(appPid) is { } appPath)
+        {
+            path = appPath;
+        }
         return new ForegroundApp(Path.GetFileName(path), DisplayNames.GetOrAdd(path, ReadDisplayName));
+    }
+
+    /// <summary>Proceso de la primera ventana hija que no pertenece al host (la de la app de la Store).</summary>
+    private static uint? StoreAppPid(IntPtr hostWindow, uint hostPid)
+    {
+        uint? found = null;
+        Native.EnumChildWindows(hostWindow, (child, _) =>
+        {
+            Native.GetWindowThreadProcessId(child, out var childPid);
+            if (childPid == 0 || childPid == hostPid) return true; // seguir buscando
+            found = childPid;
+            return false;
+        }, IntPtr.Zero);
+        return found;
     }
 
     /// <summary>
@@ -62,9 +96,9 @@ public sealed class ForegroundWatcher : IDisposable
             if (!string.IsNullOrWhiteSpace(info.FileDescription)) return info.FileDescription.Trim();
             if (!string.IsNullOrWhiteSpace(info.ProductName)) return info.ProductName.Trim();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
-            // Sin acceso a los metadatos: se usa el nombre del archivo
+            // Sin acceso a los metadatos o ruta rara: se usa el nombre del archivo
         }
         return Path.GetFileNameWithoutExtension(path);
     }
@@ -109,6 +143,11 @@ public sealed class ForegroundWatcher : IDisposable
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
+
+        public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
 
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);

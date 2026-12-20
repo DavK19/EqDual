@@ -22,7 +22,18 @@ public sealed class DeviceService : IDisposable
 
     public DeviceService()
     {
-        _debounceTimer = new Timer(_ => DevicesChanged?.Invoke());
+        _debounceTimer = new Timer(_ =>
+        {
+            // Callback de temporizador del sistema: una excepción sin capturar cerraría la app
+            try
+            {
+                DevicesChanged?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Error al procesar el cambio de dispositivos: {ex}");
+            }
+        });
         // false: los eventos llegan en el hilo de COM; se reenvían por el temporizador
         _notifications = _enumerator.CreateNotificationClient(false);
         _notifications.DeviceAdded += (_, _) => Schedule();
