@@ -1,8 +1,12 @@
 # Compila EqDual en Release y lo instala en una carpeta fija del usuario (sin admin).
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts/publish.ps1 [-Destino <carpeta>]
 # Si la app instalada estaba abierta, la cierra para actualizarla y la vuelve a abrir.
+#
+# Con -Release <carpeta> arma el exe para un release de GitHub y no instala nada: autocontenido (trae .NET,
+# ~66 MB) para que funcione en cualquier PC sin instalar el runtime. Para uso propio basta el liviano.
 param(
-    [string]$Destino = (Join-Path $env:LOCALAPPDATA 'Programs\EqDual')
+    [string]$Destino = (Join-Path $env:LOCALAPPDATA 'Programs\EqDual'),
+    [string]$Release
 )
 $ErrorActionPreference = 'Stop'
 
@@ -10,6 +14,17 @@ $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [En
 $env:DOTNET_NOLOGO = '1'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $raiz = (Resolve-Path "$PSScriptRoot\..").Path
+
+if ($Release) {
+    $Release = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Release).TrimEnd('\')
+    Write-Host "Armando el exe autocontenido en $Release ..."
+    & dotnet publish (Join-Path $raiz 'src\EqDual.App\EqDual.App.csproj') -c Release -r win-x64 `
+        --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true -p:DebugType=embedded -o $Release -v q
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish fallo' }
+    Write-Host "Listo: $(Join-Path $Release 'EqDual.exe')"
+    return
+}
 # Ruta absoluta y sin barra final, para poder compararla con la ruta del proceso abierto
 # (relativa a la carpeta actual de PowerShell, no a la del proceso .NET)
 $Destino = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destino).TrimEnd('\')

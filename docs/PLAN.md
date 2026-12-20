@@ -112,7 +112,7 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
       `AudioAutoSwitch` detenida. Reposo: ~68 MB (Debug), sin consumo de CPU entre eventos.
 - [x] Arranque con Windows (adelantado de la Fase 4): opción en el menú de la bandeja (`HKCU\...\Run`).
 - [x] `scripts/publish.ps1`: instala en `%LocalAppData%\Programs\EqDual` (Release, ReadyToRun, ~4 MB).
-- [x] Migración: tarea `AudioAutoSwitch` eliminada (2026-12-19). `C:\Users\Juand\eq-dual` queda como respaldo.
+- [x] Migración: tarea `AudioAutoSwitch` eliminada (2026-12-19). La carpeta del script anterior queda como respaldo.
 - [x] Confirmado tras reiniciar (2026-12-19): la app arranca sola → tag `v0.1.0`.
 
 ### Fase 2 — Perfiles por app · `v0.2.0`
@@ -216,11 +216,16 @@ Entregas propuestas (cada una cierra con su versión):
       y el `ParametricEQ.txt` de la medición elegida.
 
 #### 5.4 — Para cualquier PC · `v0.8.0`
-- [ ] **Primer arranque guiado**: detectar Equalizer APO, preparar carpeta y permisos (un aviso de administrador),
+- [x] **Primer arranque guiado**: detectar Equalizer APO, preparar carpeta y permisos (un aviso de administrador),
       elegir y nombrar audífonos. Audífonos configurables desde la app (nada fijo en el código).
-- [ ] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos), al terminar toda la Fase 5:
-      decidir si el repo se hace público o el zip se comparte por otro medio. El exe actual necesita el runtime de
-      .NET 10 Desktop: publicar self-contained para ese release, o indicar e instalar el runtime en el primer arranque.
+      Asistente (`SetupWindow`) que se abre la primera vez, si APO deja de estar listo o desde la bandeja. APO se
+      detecta por su registro (`HKLM\SOFTWARE\EqualizerAPO`) y por salida (su CLSID en `FxProperties`). «Preparar»
+      relanza el exe elevado con `--prepare-apo`: crea `config\eqdual` con permiso de modificación para el usuario
+      y deja `config.txt` en `Include: eqdual\active.txt` (copia del anterior en `config.txt.antes-de-eqdual*`).
+- [ ] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos), al terminar toda la Fase 5.
+      Decidido: el repo pasa a **público** y el release lleva **un exe autocontenido** (trae .NET, ~66 MB, funciona
+      sin instalar el runtime): `scripts/publish.ps1 -Release <carpeta>`. Para uso propio sigue el exe liviano.
+      Antes de abrir el repo: decidir qué hacer con el correo de autor del historial, y elegir licencia.
 
 #### 5.5 — EQ simultánea · `v0.9.0`
 - [ ] **EQ distinta por canal al mismo tiempo** con dispositivos virtuales (opción C; medir latencia antes).
