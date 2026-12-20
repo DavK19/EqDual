@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Windows;
 using EqDual.Core;
 using EqDual.Core.Settings;
@@ -89,6 +89,11 @@ public partial class App : Application
             {
                 tray.Update(state);
                 _window?.UpdateState(state);
+            });
+            host.AppearanceChanged += look => Dispatcher.BeginInvoke(() =>
+            {
+                tray.SetAccent(look.AccentColor);
+                _window?.ApplyAppearance(look);
             });
             host.Start();
             tray.Update(host.State);

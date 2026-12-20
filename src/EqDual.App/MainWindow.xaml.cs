@@ -2,7 +2,10 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using EqDual.Core;
+using EqDual.Core.Settings;
 using EqDual.Core.Foreground;
 using Microsoft.Win32;
 
@@ -48,6 +51,17 @@ public partial class MainWindow : Window
         public string Label => $"{App.DisplayName} ({App.Exe})";
     }
 
+    /// <summary>Muestra de color en Apariencia.</summary>
+    public sealed record Swatch(string Name, string Hex, Brush Brush, Visibility RingVisibility);
+
+    private static readonly (string Value, string Label)[] ThemeOptions =
+        [("Dark", "Oscuro"), ("Light", "Claro"), ("System", "Según Windows")];
+
+    private static readonly (string Value, string Label)[] AnimationOptions =
+        [("System", "Según Windows"), ("Always", "Siempre"), ("Never", "Nunca")];
+
+    private bool _animate;
+
     public MainWindow(AppHost host, Action openSettings, Action openLog, Action openPresets)
     {
         _host = host;
@@ -55,6 +69,10 @@ public partial class MainWindow : Window
         _openLog = openLog;
         _openPresets = openPresets;
         InitializeComponent();
+        ThemeCombo.ItemsSource = ThemeOptions.Select(o => o.Label).ToList();
+        AnimationsCombo.ItemsSource = AnimationOptions.Select(o => o.Label).ToList();
+        ApplyAppearance(host.Appearance);
+        NavList.SelectedIndex = 0;
         LoadOptions();
         RefreshLists();
         UpdateState(host.State);
@@ -69,6 +87,10 @@ public partial class MainWindow : Window
         try
         {
             HeadphoneText.Text = s.Headphone is null ? "Sin audífono conectado" : s.Headphone.Profile.Name;
+            SideHeadphone.Text = s.Headphone?.Profile.Name ?? "Sin audífono";
+            SideStatus.Text = s.Headphone is null ? "○ Desconectado" : "● Conectado";
+            SideStatus.SetResourceReference(ForegroundProperty,
+                s.Headphone is null ? "TextFillColorSecondaryBrush" : "EqAccentBrush");
             var origen = s.IsManual ? "fijado a mano" : s.App is null ? "por defecto" : $"por {s.App.DisplayName}";
             PresetText.Text = $"Preset activo: {s.UsePreset} ({origen})";
             PresetCombo.SelectedItem = s.IsManual ? s.UsePreset : Automatic;
@@ -133,6 +155,65 @@ public partial class MainWindow : Window
         AutostartCheck.IsChecked = state == AutostartState.On;
         AutostartCheck.IsEnabled = state != AutostartState.OtherCopy;
         AutostartCheck.Content = state == AutostartState.OtherCopy ? "Iniciar con Windows (registrada otra copia)" : "Iniciar con Windows";
+    }
+
+    /// <summary>Aplica tema, color de resalte y animaciones, y refleja la selección en Apariencia.</summary>
+    public void ApplyAppearance(Appearance look)
+    {
+        UiTheme.Apply(this, look);
+        _animate = UiTheme.AnimationsOn(look);
+        LogoImage.Source = new DrawingImage(AppIcon.Create(AppIcon.Parse(look.AccentColor), connected: true, small: false));
+
+        _updating = true;
+        try
+        {
+            var swatches = UiTheme.Palette.Select(p => new Swatch(p.Name, p.Hex, new SolidColorBrush(AppIcon.Parse(p.Hex)),
+                string.Equals(p.Hex, look.AccentColor, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Hidden)).ToList();
+            SwatchList.ItemsSource = swatches;
+            AccentNameText.Text = swatches.FirstOrDefault(w => w.RingVisibility == Visibility.Visible)?.Name ?? look.AccentColor;
+            ThemeCombo.SelectedIndex = Array.FindIndex(ThemeOptions, o => o.Value == look.Theme);
+            AnimationsCombo.SelectedIndex = Array.FindIndex(AnimationOptions, o => o.Value == look.Animations);
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private void Swatch_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string hex) _host.SaveAppearance(_host.Appearance with { AccentColor = hex });
+    }
+
+    private void Appearance_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || ThemeCombo.SelectedIndex < 0 || AnimationsCombo.SelectedIndex < 0) return;
+        _host.SaveAppearance(_host.Appearance with
+        {
+            Theme = ThemeOptions[ThemeCombo.SelectedIndex].Value,
+            Animations = AnimationOptions[AnimationsCombo.SelectedIndex].Value,
+        });
+    }
+
+    private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if ((NavList.SelectedItem as ListBoxItem)?.Tag is not string name) return;
+        foreach (FrameworkElement page in Pages.Children)
+        {
+            var show = page.Name == name;
+            page.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show && _animate) AnimateIn(page);
+        }
+    }
+
+    /// <summary>Entrada breve de la página: fundido y un pequeño desplazamiento hacia arriba.</summary>
+    private static void AnimateIn(FrameworkElement page)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var move = new TranslateTransform(0, 10);
+        page.RenderTransform = move;
+        page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(250)) { EasingFunction = ease });
     }
 
     private static string HotkeyLabel(string action) => action switch

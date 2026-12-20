@@ -59,6 +59,9 @@ public sealed class AppHost : IDisposable
     /// <summary>Se lanza (en un hilo del sistema) cuando cambia algo visible del estado.</summary>
     public event Action<AppState>? StateChanged;
 
+    /// <summary>Cambió la apariencia (color de resalte, tema o animaciones).</summary>
+    public event Action<Appearance>? AppearanceChanged;
+
     /// <summary>Debe crearse en el hilo de la interfaz: el detector de primer plano necesita su bucle de mensajes.</summary>
     public AppHost(AppSettings settings, SettingsStore store)
     {
@@ -174,6 +177,26 @@ public sealed class AppHost : IDisposable
         // Recién activado: los audífonos ya conectados pasan a ser los predeterminados sin esperar a reconectarlos
         if (switchTurnedOn) RefreshDevices();
         RaiseStateChanged();
+        return saved;
+    }
+
+    public Appearance Appearance
+    {
+        get { lock (_gate) return new Appearance(_settings.AccentColor, _settings.Theme, _settings.Animations); }
+    }
+
+    /// <summary>Guarda la apariencia y avisa para aplicarla al momento.</summary>
+    /// <returns>Si quedó guardada en settings.json (si no, vale hasta cerrar EqDual).</returns>
+    public bool SaveAppearance(Appearance appearance)
+    {
+        var a = appearance.Normalized();
+        bool saved;
+        lock (_gate)
+        {
+            _store.TryUpdate(s => (s.AccentColor, s.Theme, s.Animations) = (a.AccentColor, a.Theme, a.Animations), out saved);
+            (_settings.AccentColor, _settings.Theme, _settings.Animations) = (a.AccentColor, a.Theme, a.Animations);
+        }
+        AppearanceChanged?.Invoke(a);
         return saved;
     }
 

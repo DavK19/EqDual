@@ -11,12 +11,11 @@ namespace EqDual.App;
 /// <summary>Icono de la bandeja: muestra el audífono y el preset activos, y el menú de la app.</summary>
 internal sealed class TrayIcon : IDisposable
 {
-    private static readonly Brush Activo = Freeze(new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x5B)));
-    private static readonly Brush Inactivo = Freeze(new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)));
 
     private readonly AppHost _host;
     private readonly TaskbarIcon _icon;
-    private readonly GeneratedIconSource _iconSource;
+    private Color _accent;
+    private bool? _iconConnected;
     private readonly MenuItem _estadoAudifono;
     private readonly MenuItem _estadoPreset;
     private readonly MenuItem _presetMenu;
@@ -102,18 +101,10 @@ internal sealed class TrayIcon : IDisposable
             BuildPresetMenus(_host.State);
         };
 
-        _iconSource = new GeneratedIconSource
-        {
-            Text = "EQ",
-            Foreground = Brushes.White,
-            Background = Inactivo,
-            FontWeight = System.Windows.FontWeights.Bold,
-            CornerRadius = new System.Windows.CornerRadius(4),
-        };
-
+        _accent = AppIcon.Parse(host.Appearance.AccentColor);
         _icon = new TaskbarIcon
         {
-            IconSource = _iconSource,
+            IconSource = AppIcon.Render(_accent, connected: false, IconSize()),
             ContextMenu = menu,
             ToolTipText = "EqDual",
         };
@@ -185,8 +176,30 @@ internal sealed class TrayIcon : IDisposable
         if (!_chatMixSlider.IsMouseCaptureWithin) _chatMixSlider.Value = s.ChatMix; // no saltar mientras se arrastra
         _updatingSlider = false;
         _icon.ToolTipText = $"EqDual\n{audifono}\n{preset}\n{chatMix}";
-        _iconSource.Background = s.Headphone is null ? Inactivo : Activo;
+        SetIcon(s.Headphone is not null);
     }
+
+    /// <summary>Cambia el color de resalte del icono.</summary>
+    public void SetAccent(string hex)
+    {
+        _accent = AppIcon.Parse(hex);
+        var connected = _iconConnected ?? false;
+        _iconConnected = null;
+        SetIcon(connected);
+    }
+
+    private void SetIcon(bool connected)
+    {
+        if (_iconConnected == connected) return; // regenerar el icono en cada cambio de preset no hace falta
+        _iconConnected = connected;
+        _icon.IconSource = AppIcon.Render(_accent, connected, IconSize());
+    }
+
+    /// <summary>Tamaño de los iconos de la bandeja según el escalado de pantalla (16 px al 100 %).</summary>
+    private static int IconSize() => (int)Math.Round(16 * GetDpiForSystem() / 96.0);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
 
     private void BuildPresetMenus(AppState s)
     {
@@ -267,9 +280,4 @@ internal sealed class TrayIcon : IDisposable
         return item;
     }
 
-    private static Brush Freeze(Brush brush)
-    {
-        brush.Freeze();
-        return brush;
-    }
 }

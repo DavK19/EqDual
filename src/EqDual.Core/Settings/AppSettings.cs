@@ -70,6 +70,15 @@ public sealed class AppSettings
         ["ChatMixCenter"] = ["Ctrl+Alt+Home", "Ctrl+VolumeMute"],
     };
 
+    /// <summary>Color de resalte de la interfaz y del icono, en formato <c>#RRGGBB</c>.</summary>
+    public string AccentColor { get; set; } = Appearance.DefaultAccent;
+
+    /// <summary>Tema de la ventana: <c>Dark</c>, <c>Light</c> o <c>System</c> (según Windows).</summary>
+    public string Theme { get; set; } = "Dark";
+
+    /// <summary>Animaciones de la interfaz: <c>System</c> (según «efectos de animación» de Windows), <c>Always</c> o <c>Never</c>.</summary>
+    public string Animations { get; set; } = "System";
+
     /// <summary>Carpeta que gestiona la app dentro de la configuración de Equalizer APO.</summary>
     public string ApoEqDualDirectory { get; set; } = @"C:\Program Files\EqualizerAPO\config\eqdual";
 }

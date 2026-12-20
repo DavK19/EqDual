@@ -106,6 +106,8 @@ public sealed class SettingsStore(string path)
         s.AppNames = IgnoreCase(s.AppNames);
         s.ChatProcesses = (s.ChatProcesses ?? defaults.ChatProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         s.ChatMixValue = Math.Clamp(s.ChatMixValue, -100, 100);
+        var look = new Appearance(s.AccentColor, s.Theme, s.Animations).Normalized();
+        (s.AccentColor, s.Theme, s.Animations) = (look.AccentColor, look.Theme, look.Animations);
         s.ChatMixStep = s.ChatMixStep is >= 1 and <= 50 ? s.ChatMixStep : defaults.ChatMixStep;
         var hotkeys = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (action, combos) in s.Hotkeys ?? defaults.Hotkeys)
