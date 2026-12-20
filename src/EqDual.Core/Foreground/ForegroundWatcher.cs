@@ -28,7 +28,7 @@ public sealed class ForegroundWatcher : IDisposable
 
     // Leer los metadatos de un .exe toca el disco: se guarda el resultado por ruta
     private static readonly ConcurrentDictionary<string, string?> VersionNames = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, string> WindowNames = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, (string Title, uint Pid)> WindowNames = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Se lanza (en un hilo del sistema) con la app en primer plano, o <c>null</c> si no se pudo leer.</summary>
     public event Action<ForegroundApp?>? ForegroundChanged;
@@ -80,6 +80,7 @@ public sealed class ForegroundWatcher : IDisposable
             && ProcessInfo.ExePath(appPid) is { } appPath)
         {
             path = appPath;
+            pid = appPid; // el título debe salir de la app, no del host compartido
         }
         return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid));
     }
@@ -92,14 +93,18 @@ public sealed class ForegroundWatcher : IDisposable
     /// <param name="pid">Proceso de la app, para leer el título de su ventana principal.</param>
     /// <remarks>
     /// Se usa la ventana principal del proceso (no la que tenga el foco, que puede ser un diálogo) y se conserva
-    /// el primer título conseguido: así el nombre no cambia con cada título ("Cargando…") ni se reescribe la regla.
+    /// un título por proceso: así el nombre no cambia con cada título ("Cargando…") ni reescribe la regla en cada
+    /// Alt+Tab. Con un proceso nuevo de la app (al reabrirla) se vuelve a leer.
     /// </remarks>
     public static string DisplayNameFor(string path, uint? pid = null)
     {
         if (VersionNames.GetOrAdd(path, ReadVersionName) is { } name) return name;
-        if (WindowNames.TryGetValue(path, out var known)) return known;
-        var title = pid is { } p ? MainWindowTitle(p) : null;
-        return string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(path) : WindowNames.GetOrAdd(path, title.Trim());
+        var known = WindowNames.TryGetValue(path, out var k) ? k : default;
+        if (known.Title is not null && (pid is null || pid == known.Pid)) return known.Title;
+        var title = pid is { } p ? MainWindowTitle(p)?.Trim() : null;
+        if (string.IsNullOrEmpty(title)) return known.Title ?? Path.GetFileNameWithoutExtension(path);
+        WindowNames[path] = (title, pid!.Value);
+        return title;
     }
 
     private static string? MainWindowTitle(uint pid)

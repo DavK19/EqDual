@@ -62,9 +62,11 @@ internal sealed class ChannelModel : Observable
         Raise(nameof(EmptyVisibility));
     }
 
-    public void Remove(AppRowModel row)
+    /// <summary>Quita la app (por ejecutable: tras un refresco puede ser otra instancia de la fila).</summary>
+    public void RemoveExe(string exe)
     {
-        if (Apps.Remove(row)) Raise(nameof(EmptyVisibility));
+        if (Apps.FirstOrDefault(a => a.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)) is { } row && Apps.Remove(row))
+            Raise(nameof(EmptyVisibility));
     }
 
     public int Volume

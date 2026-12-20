@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private readonly List<ChannelModel> _channels;
     private readonly System.Windows.Threading.DispatcherTimer _mixerTimer;
     private bool _mixerLoading;
+    private int _mixerGeneration;
 
     public MainWindow(AppHost host, Action openSettings, Action openLog, Action openPresets)
     {
@@ -191,7 +192,9 @@ public partial class MainWindow : Window
         _mixerLoading = true;
         try
         {
+            var generation = _mixerGeneration;
             var apps = await _host.GetMixerAppsAsync();
+            if (generation != _mixerGeneration) return; // la vista cambió mientras tanto (se soltó una app)
             foreach (var channel in _channels)
             {
                 channel.UpdateFromService(_host.ChannelVolumes[channel.Channel]);
@@ -221,9 +224,13 @@ public partial class MainWindow : Window
         _dragRow = (sender as FrameworkElement)?.DataContext as AppRowModel;
     }
 
+    private void AppBlock_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e) => _dragRow = null;
+
     private void AppBlock_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_dragRow is null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+        // Solo arrastra el bloque que se presionó, y mientras el botón siga abajo desde entonces
+        if (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) _dragRow = null;
+        if (_dragRow is null || (sender as FrameworkElement)?.DataContext != _dragRow) return;
         var delta = e.GetPosition(this) - _dragStart;
         if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
@@ -233,6 +240,7 @@ public partial class MainWindow : Window
         var block = (sender as FrameworkElement)?.Parent is FrameworkElement panel ? panel.Parent as FrameworkElement : null;
         if (block is not null) block.Opacity = 0.4;
         ShowGhost(row);
+        _mixerTimer.Stop(); // DoDragDrop sigue procesando mensajes: sin refrescos a mitad del arrastre
         var source = (UIElement)sender;
         GiveFeedbackEventHandler follow = (_, _) => MoveGhost(); // también fuera de las tarjetas
         source.GiveFeedback += follow;
@@ -243,6 +251,7 @@ public partial class MainWindow : Window
         finally
         {
             source.GiveFeedback -= follow;
+            if (MixerPage.Visibility == Visibility.Visible) _mixerTimer.Start();
             if (block is not null) block.Opacity = 1;
             HideGhost();
             foreach (var channel in _channels) channel.IsDropTarget = false;
@@ -253,7 +262,7 @@ public partial class MainWindow : Window
     {
         var target = (sender as FrameworkElement)?.DataContext as ChannelModel;
         var row = e.Data.GetData(DragFormat) as AppRowModel;
-        var valid = target is not null && row is not null && !target.Apps.Contains(row);
+        var valid = target is not null && row is not null && !target.Apps.Any(a => a.Exe == row.Exe);
         e.Effects = valid ? DragDropEffects.Move : DragDropEffects.None;
         foreach (var channel in _channels) channel.IsDropTarget = valid && channel == target;
         MoveGhost();
@@ -268,9 +277,11 @@ public partial class MainWindow : Window
     private void Channel_Drop(object sender, DragEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not ChannelModel target
-            || e.Data.GetData(DragFormat) is not AppRowModel row || target.Apps.Contains(row)) return;
-        // Se mueve al momento en la vista (sin esperar a releer las sesiones) y se guarda
-        foreach (var channel in _channels) channel.Remove(row);
+            || e.Data.GetData(DragFormat) is not AppRowModel row || target.Apps.Any(a => a.Exe == row.Exe)) return;
+        // Se mueve al momento en la vista (sin esperar a releer las sesiones) y se guarda. Una lectura del
+        // mezclador empezada antes de soltar traería el canal viejo: se descarta
+        _mixerGeneration++;
+        foreach (var channel in _channels) channel.RemoveExe(row.Exe);
         target.Add(row);
         _host.MoveAppToChannel(row.Exe, target.Channel);
         row.SetChannel(target.Channel);

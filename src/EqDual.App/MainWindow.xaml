@@ -164,7 +164,7 @@
                                                 ContextMenu="{Binding Menu}">
                                             <StackPanel>
                                                 <DockPanel Background="Transparent" Cursor="SizeAll"
-                                                           PreviewMouseLeftButtonDown="AppBlock_MouseDown" MouseMove="AppBlock_MouseMove">
+                                                           PreviewMouseLeftButtonDown="AppBlock_MouseDown" PreviewMouseLeftButtonUp="AppBlock_MouseUp" MouseMove="AppBlock_MouseMove">
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding VolumeText}" Style="{StaticResource Small}" FontSize="13" />
                                                     <Path DockPanel.Dock="Left" Data="M2 1h2v2H2zM6 1h2v2H6zM2 5h2v2H2zM6 5h2v2H6zM2 9h2v2H2zM6 9h2v2H6z"
                                                           Fill="{DynamicResource EqTextDimBrush}" Width="8" Height="11" Stretch="Uniform"
