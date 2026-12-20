@@ -134,21 +134,29 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Volumen base por app guardado en disco (`chatmix-volumes.json`) para no acumular atenuación
       entre reinicios; cierre ordenado al actualizar (`Local\EqDual.Exit`).
 - [x] Cerrada como `v0.3.0` (2026-12-19).
-- [ ] Indicador en pantalla (OSD) al cambiar el ChatMix dentro de un juego → Fase 4.
+- [x] Indicador en pantalla (OSD) al cambiar el ChatMix dentro de un juego → hecho en la Fase 4.
 - [ ] Idea: leer la rueda física de ChatMix de los Nova 5 (protocolo USB/HID, sin Sonar) → investigar.
 
 ### Fase 4 — Interfaz y pulido · `v0.4.0`
-- [ ] Ventana principal: estado, lista de perfiles (agregar regla eligiendo de las apps abiertas), slider.
+- [x] Ventana principal (tema Fluent): Inicio (estado, preset, ChatMix), Reglas por app (editar, quitar,
+      agregar desde apps recientes o buscando el .exe) y Opciones. Se descarta al cerrarla.
+- [x] Indicador en pantalla del ChatMix (sin tomar el foco ni recibir clics).
+- [x] Abrir EqDual.exe con la app ya corriendo abre su ventana.
 - [x] Arranque con Windows (`HKCU\...\Run`) — hecho en la Fase 1.
 - [ ] Publicación: ejecutable único, dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
 - [ ] Medir RAM y CPU en reposo y documentar resultados.
+
+### Fase 5 — Mezclador y editor de EQ · `v0.5.0`
+Pedido del usuario (2026-12-19), al estilo de SteelSeries Sonar:
+- [ ] **Volumen por app en la misma pestaña donde se eligen los presets** (un slider por app que esté sonando),
+      combinado con el ChatMix: el slider fija el nivel propio de la app y el ChatMix atenúa encima.
+- [ ] **Editor de EQ**: pantalla para ajustar las bandas con la curva en vivo y guardar presets propios.
 
 ### v1.0 — Uso diario estable
 - [ ] Una semana de uso real sin incidencias → `v1.0.0`.
 
 ## Ideas para después de v1
 
-- Editor gráfico de EQ paramétrico con curva en vivo.
 - Buscador e importador de **AutoEq** (descarga de `ParametricEQ.txt` por modelo).
 - Importar presets personalizados propios de SteelSeries GG.
 - Micrófono: EQ y supresión de ruido (RNNoise como plugin VST en APO).
