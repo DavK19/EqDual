@@ -8,7 +8,8 @@ namespace EqDual.Core.Foreground;
 /// <summary>App en primer plano.</summary>
 /// <param name="Exe">Nombre del ejecutable (<c>msedge.exe</c>): identificador estable, el que se usa en las reglas.</param>
 /// <param name="DisplayName">Nombre visible (<c>Microsoft Edge</c>), solo para mostrar.</param>
-public sealed record ForegroundApp(string Exe, string DisplayName);
+/// <param name="ProcessId">Proceso concreto (0 si no se sabe, p. ej. una regla creada desde un .exe).</param>
+public sealed record ForegroundApp(string Exe, string DisplayName, uint ProcessId = 0);
 
 /// <summary>
 /// Avisa cuando cambia la app en primer plano, con <c>SetWinEventHook</c> fuera de proceso:
@@ -92,7 +93,23 @@ public sealed class ForegroundWatcher : IDisposable
             pid = appPid; // el título debe salir de la app, no del host compartido
             frame = hwnd; // ...salvo que la app no tenga ventana propia: entonces el del marco que la contiene
         }
-        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid, frame));
+        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid, frame), pid);
+    }
+
+    /// <summary>
+    /// Si la ventana en primer plano es de ese proceso y cubre todo su monitor (juegos en pantalla completa o sin
+    /// bordes, y también videos o navegadores en pantalla completa).
+    /// </summary>
+    public static bool IsForegroundFullscreen(uint pid)
+    {
+        var hwnd = Native.GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return false;
+        Native.GetWindowThreadProcessId(hwnd, out var owner);
+        if (owner != pid || !Native.GetWindowRect(hwnd, out var r)) return false;
+        var info = new Native.MonitorInfo { Size = Marshal.SizeOf<Native.MonitorInfo>() };
+        if (!Native.GetMonitorInfo(Native.MonitorFromWindow(hwnd, Native.MonitorDefaultToNearest), ref info)) return false;
+        var m = info.Monitor;
+        return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
     }
 
     /// <summary>
@@ -126,7 +143,7 @@ public sealed class ForegroundWatcher : IDisposable
     /// Si el proceso sigue abierto. Con acceso denegado (juegos con anticheat, procesos elevados) se da por vivo:
     /// si no, su nombre se releería en cada llamada.
     /// </summary>
-    private static bool IsAlive(uint pid)
+    public static bool IsAlive(uint pid)
     {
         var handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
         if (handle == IntPtr.Zero) return Marshal.GetLastWin32Error() == Native.ErrorAccessDenied;
@@ -263,6 +280,28 @@ public sealed class ForegroundWatcher : IDisposable
         public const uint ProcessQueryLimitedInformation = 0x1000, StillActive = 259;
         public const int ErrorAccessDenied = 5;
         public const uint GaRootOwner = 3;
+        public const uint MonitorDefaultToNearest = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Rect { public int Left, Top, Right, Bottom; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MonitorInfo
+        {
+            public int Size;
+            public Rect Monitor;
+            public Rect Work;
+            public uint Flags;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);

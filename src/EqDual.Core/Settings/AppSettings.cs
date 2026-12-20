@@ -47,6 +47,15 @@ public sealed class AppSettings
     /// <summary>Procesos del lado "chat" del ChatMix; todo lo demás es el lado "juego".</summary>
     public List<string> ChatProcesses { get; set; } = ["Discord.exe"];
 
+    /// <summary>Avisar del preset al abrir una app con regla o un juego nuevo.</summary>
+    public bool PresetNotices { get; set; } = true;
+
+    /// <summary>Esquina de los avisos: <c>BottomRight</c> o <c>BottomLeft</c>.</summary>
+    public string NoticeCorner { get; set; } = "BottomRight";
+
+    /// <summary>Apps de las que no se avisa («No avisar para este juego»).</summary>
+    public List<string> MutedNotices { get; set; } = [];
+
     /// <summary>Barra lateral de la ventana minimizada (solo iconos).</summary>
     public bool SidebarCollapsed { get; set; }
 

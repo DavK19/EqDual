@@ -106,6 +106,8 @@ public sealed class SettingsStore(string path)
         s.AppNames = IgnoreCase(s.AppNames);
         s.ChatProcesses = (s.ChatProcesses ?? defaults.ChatProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         s.ChatMixValue = Math.Clamp(s.ChatMixValue, -100, 100);
+        s.MutedNotices = (s.MutedNotices ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (s.NoticeCorner is not ("BottomRight" or "BottomLeft")) s.NoticeCorner = defaults.NoticeCorner;
         s.MediaProcesses = (s.MediaProcesses ?? defaults.MediaProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         s.ChannelVolumes = new Dictionary<string, int>(
             (s.ChannelVolumes ?? []).Where(kv => Enum.TryParse<ChatMix.MixerChannel>(kv.Key, true, out _))

@@ -49,7 +49,7 @@ internal static class UiTheme
         if (Application.Current.ThemeMode != mode) Application.Current.ThemeMode = mode;
 
         var accent = AppIcon.Parse(look.AccentColor);
-        var onAccent = Luminance(accent) > 0.45 ? Color.FromRgb(0x0B, 0x0D, 0x10) : Colors.White;
+        var onAccent = OnAccent(accent);
         ApplyToFluent(Application.Current.Resources, accent, onAccent);
         var r = window.Resources;
         foreach (var (key, (d, l)) in Surfaces) r[key] = Brush(AppIcon.Parse(dark ? d : l));
@@ -112,6 +112,9 @@ internal static class UiTheme
     }
 
     /// <summary>Si se animan las transiciones: según la opción y, en modo «System», el ajuste de Windows.</summary>
+    /// <summary>Color del texto sobre el acento: oscuro sobre acentos claros, blanco sobre oscuros.</summary>
+    public static Color OnAccent(Color accent) => Luminance(accent) > 0.45 ? Color.FromRgb(0x0B, 0x0D, 0x10) : Colors.White;
+
     public static bool AnimationsOn(Appearance look) => look.Animations switch
     {
         "Always" => true,

@@ -177,7 +177,7 @@ internal sealed class AppRowModel : Observable
         Raise(nameof(VolumeText));
     }
 
-    private static ImageSource? IconFor(string path)
+    internal static ImageSource? IconFor(string path)
     {
         if (IconCache.TryGetValue(path, out var cached)) return cached;
         ImageSource? image = null;

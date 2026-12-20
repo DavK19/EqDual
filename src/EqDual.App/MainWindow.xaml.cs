@@ -192,6 +192,10 @@ public partial class MainWindow : Window
         StepSlider.Value = Math.Clamp(o.ChatMixStep, 1, 50); // mismo rango que settings.json
         StepText.Text = $"{(int)StepSlider.Value}";
         OsdCheck.IsChecked = o.ShowChatMixOsd;
+        PresetNoticesCheck.IsChecked = o.PresetNotices;
+        NoticeCornerCombo.ItemsSource ??= CornerOptions.Select(c => c.Label).ToList();
+        NoticeCornerCombo.SelectedIndex = Math.Max(0, Array.FindIndex(CornerOptions, c => c.Value == o.NoticeCorner));
+        UpdateUnmuteButton();
         HotkeysText.Text = string.Join("\n", _host.Hotkeys.Select(h => $"{HotkeyLabel(h.Key),-14} {string.Join(", ", h.Value)}"));
 
         var state = Autostart.State;
@@ -548,6 +552,22 @@ public partial class MainWindow : Window
         if (StepText is not null) StepText.Text = $"{(int)e.NewValue}";
     }
 
+    private static readonly (string Value, string Label)[] CornerOptions =
+        [("BottomRight", "Abajo a la derecha"), ("BottomLeft", "Abajo a la izquierda")];
+
+    private void UpdateUnmuteButton()
+    {
+        var muted = _host.MutedNoticeCount;
+        UnmuteButton.Content = muted == 0 ? "Ninguna app silenciada" : $"Volver a avisar en {muted} app{(muted == 1 ? "" : "s")} silenciada{(muted == 1 ? "" : "s")}";
+        UnmuteButton.IsEnabled = muted > 0;
+    }
+
+    private void Unmute_Click(object sender, RoutedEventArgs e)
+    {
+        _host.MuteNotices(null);
+        UpdateUnmuteButton();
+    }
+
     private void AutostartCheck_Click(object sender, RoutedEventArgs e) => Autostart.Set(AutostartCheck.IsChecked == true);
 
     private void SaveOptions_Click(object sender, RoutedEventArgs e)
@@ -561,7 +581,9 @@ public partial class MainWindow : Window
             SwitchDevicesCheck.IsChecked == true,
             chat,
             (int)StepSlider.Value,
-            OsdCheck.IsChecked == true));
+            OsdCheck.IsChecked == true,
+            PresetNoticesCheck.IsChecked == true,
+            CornerOptions[Math.Max(0, NoticeCornerCombo.SelectedIndex)].Value));
         LoadOptions();
         SavedText.Text = saved
             ? $"Guardado a las {DateTime.Now:HH:mm:ss}"

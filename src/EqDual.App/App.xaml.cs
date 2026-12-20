@@ -15,6 +15,7 @@ public partial class App : Application
     private MessageWindow? _messages;
     private MainWindow? _window;
     private ChatMixOsd? _osd;
+    private PresetToast? _toast;
     private EventWaitHandle? _exitSignal;
     private RegisteredWaitHandle? _exitWait;
     private EventWaitHandle? _openSignal;
@@ -106,6 +107,12 @@ public partial class App : Application
                 tray.SetAccent(look.AccentColor);
                 _window?.ApplyAppearance(look);
             });
+            host.PresetNoticeRaised += notice => Dispatcher.BeginInvoke(() =>
+            {
+                var look = host.Appearance;
+                _toast ??= new PresetToast(host);
+                _toast.ShowNotice(notice, host.Options.NoticeCorner, look.AccentColor, UiTheme.AnimationsOn(look));
+            });
             host.Start();
             tray.Update(host.State);
             RegisterHotkeys(messages, host, settings, () => ShowOsd(host));
@@ -138,6 +145,7 @@ public partial class App : Application
         _host?.Dispose();
         _window?.Close();
         _osd?.Close();
+        _toast?.Close();
         _tray?.Dispose();
         _messages?.Dispose();
         _exitWait?.Unregister(null);

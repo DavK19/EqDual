@@ -2,6 +2,7 @@ using EqDual.Core.Apo;
 using EqDual.Core.Audio;
 using EqDual.Core.ChatMix;
 using EqDual.Core.Foreground;
+using EqDual.Core.Notices;
 using EqDual.Core.Presets;
 using EqDual.Core.Settings;
 using EqDual.Core.Util;
@@ -25,7 +26,9 @@ public sealed record AppOptions(
     bool SwitchDefaultDevices,
     IReadOnlyList<string> ChatProcesses,
     int ChatMixStep,
-    bool ShowChatMixOsd);
+    bool ShowChatMixOsd,
+    bool PresetNotices,
+    string NoticeCorner);
 
 public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp, int ChatMix)
 {
@@ -47,6 +50,11 @@ public sealed class AppHost : IDisposable
     private readonly ForegroundWatcher _foreground;
     private readonly ChatMixService _chatMix;
     private readonly Timer _chatMixSave;
+    private readonly PresetNoticeTracker _noticed = new(ForegroundWatcher.IsAlive);
+    private readonly Timer _noticeCheck;
+    private ForegroundApp? _noticeCandidate; // app sin regla que puede pasar a pantalla completa (juego cargando)
+    private int _noticeChecks;
+    private (string Exe, uint Pid, string Preset)? _tempPreset; // «Solo esta vez» del aviso: vale para ese proceso
 
     private string? _lastHeadphone;
     private string? _appliedOutputId;
@@ -70,6 +78,9 @@ public sealed class AppHost : IDisposable
     /// <summary>Cambió la apariencia (color de resalte, tema o animaciones).</summary>
     public event Action<Appearance>? AppearanceChanged;
 
+    /// <summary>Al abrir una app con regla o un juego nuevo: aviso de preset (una vez por inicio del proceso).</summary>
+    public event Action<PresetNotice>? PresetNoticeRaised;
+
     /// <summary>Debe crearse en el hilo de la interfaz: el detector de primer plano necesita su bucle de mensajes.</summary>
     public AppHost(AppSettings settings, SettingsStore store)
     {
@@ -85,6 +96,7 @@ public sealed class AppHost : IDisposable
         _chatMix.SessionsChanged += () => MixerChanged?.Invoke();
         // El valor se guarda un rato después del último cambio (girar la perilla genera muchos pasos seguidos)
         _chatMixSave = new Timer(_ => SaveChatMix());
+        _noticeCheck = new Timer(_ => RecheckNotice());
     }
 
     public AppState State
@@ -142,7 +154,8 @@ public sealed class AppHost : IDisposable
         {
             lock (_gate)
                 return new AppOptions(_settings.DefaultUsePreset, _settings.KeepLastWhenNoRule, _settings.SwitchDefaultDevices,
-                    _settings.ChatProcesses.ToList(), _settings.ChatMixStep, _settings.ShowChatMixOsd);
+                    _settings.ChatProcesses.ToList(), _settings.ChatMixStep, _settings.ShowChatMixOsd,
+                    _settings.PresetNotices, _settings.NoticeCorner);
         }
     }
 
@@ -154,6 +167,7 @@ public sealed class AppHost : IDisposable
         var chat = o.ChatProcesses.Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var step = Math.Clamp(o.ChatMixStep, 1, 50);
         var defaultPreset = _presets.Exists(o.DefaultUsePreset) ? o.DefaultUsePreset : PresetLibrary.Flat;
+        var corner = o.NoticeCorner == "BottomLeft" ? "BottomLeft" : "BottomRight";
         lock (_gate)
         {
             _store.TryUpdate(s =>
@@ -164,6 +178,8 @@ public sealed class AppHost : IDisposable
                 s.ChatProcesses = chat;
                 s.ChatMixStep = step;
                 s.ShowChatMixOsd = o.ShowChatMixOsd;
+                s.PresetNotices = o.PresetNotices;
+                s.NoticeCorner = corner;
             }, out saved);
             switchTurnedOn = o.SwitchDefaultDevices && !_settings.SwitchDefaultDevices;
             if (switchTurnedOn)
@@ -180,6 +196,8 @@ public sealed class AppHost : IDisposable
             _settings.ChatProcesses = chat;
             _settings.ChatMixStep = step;
             _settings.ShowChatMixOsd = o.ShowChatMixOsd;
+            _settings.PresetNotices = o.PresetNotices;
+            _settings.NoticeCorner = corner;
             if (chatChanged) _chatMix.SetChatProcesses(chat);
             if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
             Log.Info(saved ? "Opciones guardadas" : "Opciones aplicadas sin guardar en settings.json");
@@ -345,6 +363,7 @@ public sealed class AppHost : IDisposable
             });
             if (saved is null) return;
             Log.Info(preset is null ? $"Regla eliminada: {exe}" : $"Regla: {exe} → {preset}");
+            if (_tempPreset is { } t && t.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)) _tempPreset = null;
             _settings.AppRules = saved.AppRules;
             _settings.AppNames = saved.AppNames;
             if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
@@ -355,6 +374,8 @@ public sealed class AppHost : IDisposable
     private void OnForegroundChanged(ForegroundApp? app)
     {
         var exe = app?.Exe;
+        bool changed;
+        PresetNotice? notice;
         lock (_gate)
         {
             // Escritorio, barra de tareas, la propia app...: no cambian nada
@@ -390,13 +411,105 @@ public sealed class AppHost : IDisposable
                 }
             }
             if (_manualPreset is not null) return;
-            if (!ApplyPreset(ResolveFor(exe), app)) return;
+            changed = ApplyPreset(ResolveFor(exe), app);
+            notice = NoticeFor(app);
+        }
+        if (changed) RaiseStateChanged();
+        if (notice is not null) PresetNoticeRaised?.Invoke(notice);
+    }
+
+    /// <summary>
+    /// Aviso que corresponde a la app recién llegada a primer plano, o <c>null</c>. Una app sin regla que todavía
+    /// no ocupa toda la pantalla (un juego cargando) se vuelve a mirar unos segundos. Se llama con el candado tomado.
+    /// </summary>
+    private PresetNotice? NoticeFor(ForegroundApp? app)
+    {
+        _noticeCandidate = null;
+        if (app is null || app.ProcessId == 0 || _noticed.WasNotified(app.Exe, app.ProcessId)) return null;
+        var hasRule = _settings.AppRules.ContainsKey(app.Exe);
+        var notGames = _settings.ChatProcesses.Concat(_settings.MediaProcesses).Concat(_settings.IgnoredProcesses).ToList();
+        var kind = PresetNoticePolicy.Decide(app.Exe, hasRule, ForegroundWatcher.IsForegroundFullscreen(app.ProcessId),
+            _settings.PresetNotices, _settings.MutedNotices, notGames);
+        if (kind != PresetNoticeKind.None)
+        {
+            _noticed.MarkNotified(app.Exe, app.ProcessId);
+            return new PresetNotice(app, _usePreset, kind);
+        }
+        // ¿Podría serlo al pasar a pantalla completa? (habilitado, sin regla, no silenciada ni de chat/media)
+        if (PresetNoticePolicy.Decide(app.Exe, hasRule, true, _settings.PresetNotices, _settings.MutedNotices, notGames)
+            == PresetNoticeKind.NewGame)
+        {
+            _noticeCandidate = app;
+            _noticeChecks = 0;
+            _noticeCheck.Change(NoticeRecheck, NoticeRecheck);
+        }
+        return null;
+    }
+
+    private static readonly TimeSpan NoticeRecheck = TimeSpan.FromSeconds(3);
+
+    private void RecheckNotice()
+    {
+        PresetNotice? notice = null;
+        try
+        {
+            lock (_gate)
+            {
+                if (_noticeCandidate is not { } app || _manualPreset is not null || _lastApp != app || ++_noticeChecks > 5)
+                {
+                    _noticeCandidate = null;
+                    _noticeCheck.Change(Timeout.Infinite, Timeout.Infinite);
+                    return;
+                }
+                var checks = _noticeChecks;
+                notice = NoticeFor(app);
+                if (_noticeCandidate is null) _noticeCheck.Change(Timeout.Infinite, Timeout.Infinite);
+                else _noticeChecks = checks; // NoticeFor reinicia la cuenta: se conserva (como mucho ~15 s)
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"No se pudo revisar el aviso de preset: {ex.Message}");
+        }
+        if (notice is not null) PresetNoticeRaised?.Invoke(notice);
+    }
+
+    /// <summary>«Solo esta vez»: usa ese preset para este proceso de la app (no guarda regla).</summary>
+    public void ApplyPresetOnce(ForegroundApp app, string preset)
+    {
+        lock (_gate)
+        {
+            if (!_presets.Exists(preset)) return;
+            _tempPreset = (app.Exe, app.ProcessId, preset);
+            Log.Info($"Preset solo esta vez: {app.Exe} → {preset}");
+            if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
         }
         RaiseStateChanged();
     }
 
+    /// <summary>Apps silenciadas con «No avisar para este juego».</summary>
+    public int MutedNoticeCount
+    {
+        get { lock (_gate) return _settings.MutedNotices.Count; }
+    }
+
+    /// <summary>«No avisar para este juego», o con <paramref name="exe"/> nulo, volver a avisar en todas.</summary>
+    public void MuteNotices(string? exe)
+    {
+        lock (_gate)
+        {
+            var list = exe is null ? [] : _settings.MutedNotices.Append(exe).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            _settings.MutedNotices = list;
+            _store.TryUpdate(s => s.MutedNotices = list);
+            Log.Info(exe is null ? "Avisos de preset: se vuelve a avisar en todas las apps" : $"Sin avisos de preset para {exe}");
+        }
+    }
+
     private string ResolveFor(string? exe)
     {
+        if (_tempPreset is { } t && exe is not null && t.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)
+            && _lastApp?.ProcessId == t.Pid && _presets.Exists(t.Preset))
+            return t.Preset;
         var preset = ProfileResolver.Resolve(exe, _settings.AppRules, _settings.DefaultUsePreset, _usePreset, _settings.KeepLastWhenNoRule);
         if (_presets.Exists(preset)) return preset;
         Log.Error($"El preset '{preset}' no existe en {_presets.Directory}; se usa '{PresetLibrary.Flat}'");
@@ -596,6 +709,7 @@ public sealed class AppHost : IDisposable
             _devices.Dispose();
             _presetWatcher?.Dispose();
             _presetDebounce?.Dispose();
+            _noticeCheck.Dispose();
             _foreground.Dispose();
         }
         finally
