@@ -295,10 +295,21 @@ public sealed class AppHost : IDisposable
                     _settings.AppNames[app.Exe] = app.DisplayName;
                     var (exeName, displayName) = (app.Exe, app.DisplayName);
                     // Fuera del hilo de la interfaz y solo si la regla sigue existiendo en el archivo
-                    ThreadPool.QueueUserWorkItem(_ => _store.TryUpdate(s =>
+                    ThreadPool.QueueUserWorkItem(_ =>
                     {
-                        if (s.AppRules.ContainsKey(exeName)) s.AppNames[exeName] = displayName;
-                    }));
+                        try
+                        {
+                            _store.TryUpdate(s =>
+                            {
+                                if (s.AppRules.ContainsKey(exeName)) s.AppNames[exeName] = displayName;
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            // En un hilo del pool, una excepción sin capturar cerraría la app
+                            Log.Error($"No se pudo guardar el nombre de {exeName}: {ex.Message}");
+                        }
+                    });
                 }
             }
             if (_manualPreset is not null) return;
