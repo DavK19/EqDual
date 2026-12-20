@@ -222,21 +222,25 @@ Entregas propuestas (cada una cierra con su versión):
       detecta por su registro (`HKLM\SOFTWARE\EqualizerAPO`) y por salida (su CLSID en `FxProperties`). «Preparar»
       relanza el exe elevado con `--prepare-apo`: crea `config\eqdual` con permiso de modificación para el usuario
       y deja `config.txt` en `Include: eqdual\active.txt` (copia del anterior en `config.txt.antes-de-eqdual*`).
-- [ ] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos), al terminar toda la Fase 5.
+- [x] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos).
       Decidido: el repo pasa a **público** y el release lleva **un exe autocontenido** (trae .NET, ~66 MB, funciona
       sin instalar el runtime): `scripts/publish.ps1 -Release <carpeta>`. Para uso propio sigue el exe liviano.
-      Antes de abrir el repo: decidir qué hacer con el correo de autor del historial, y elegir licencia.
+      El asistente ofrece «Instalar en mi usuario» (copia el exe a `%LocalAppData%\Programs\EqDual`) para que el
+      arranque con Windows no dependa de la descarga. El correo de autor del historial se reescribió al privado de
+      GitHub (2026-12-20). README orientado a quien lo instala.
 
-#### 5.5 — EQ simultánea · `v0.9.0`
+### v1.0 — Primer release público
+Adelantada por decisión del usuario (2026-12-20): con la 5.4 cerrada, la 1.0 es el release para que lo pruebe un
+amigo. La 5.5 (EQ simultánea) pasa a «después de v1».
+- [x] Release `v1.0.0` con el exe autocontenido y el repo público.
+- [ ] Validación: una semana de uso real (propio y del amigo) sin incidencias; lo que aparezca va en `v1.0.x`.
+
+### Después de v1 — EQ simultánea (antes 5.5)
 - [ ] **EQ distinta por canal al mismo tiempo** con dispositivos virtuales (opción C; medir latencia antes).
 - [ ] **Buscar e importar presets de uso** desde fuentes externas.
 
-### v1.0 — Uso diario estable
-- [ ] Una semana de uso real sin incidencias → `v1.0.0`.
-
 ## Ideas para después de v1
 
-- Buscador e importador de **AutoEq** (descarga de `ParametricEQ.txt` por modelo).
 - Importar presets personalizados propios de SteelSeries GG.
 - Micrófono: EQ y supresión de ruido (RNNoise como plugin VST en APO).
 - Audio espacial con HeSuVi.
