@@ -168,15 +168,19 @@ animaciones suaves que respetan «reducir movimiento».
 Entregas propuestas (cada una cierra con su versión):
 
 #### 5.1 — Nueva interfaz · `v0.5.0`
-- [ ] Ventana nueva con barra lateral, tema oscuro/claro, color de resalte y animaciones. Con el dibujo por
+- [x] Ventana nueva con barra lateral, tema oscuro/claro, color de resalte y animaciones. Con el dibujo por
       software (Fase 4), animaciones cortas y solo con la ventana abierta; medir CPU. El indicador y los avisos
       sobre un juego no se animan (o solo un fundido breve).
-- [ ] Icono nuevo (`.ico` del ejecutable y bandeja, refinado a 16 px) en el color de resalte. «Sin audífono» no
+- [x] Icono nuevo (`.ico` del ejecutable y bandeja, refinado a 16 px) en el color de resalte. «Sin audífono» no
       depende del color: icono atenuado y tachado, para distinguirlo con cualquier resalte (incluso uno gris).
-- [ ] **Mezclador**: canales Juego / Chat / Media con volumen por app y el ChatMix arriba (el slider fija el
+- [x] **Mezclador**: canales Juego / Chat / Media con volumen por app y el ChatMix arriba (el slider fija el
       nivel propio de la app y el ChatMix atenúa encima). Hasta la 5.5 hay un solo preset activo a la vez: el
       Mezclador muestra ese preset, no uno por canal (el preset por canal llega con la EQ simultánea).
-- [ ] Indicador del ChatMix rediseñado y pantalla de Opciones (apariencia y avisos).
+- [x] Indicador del ChatMix rediseñado y pantalla de Opciones (apariencia y avisos).
+- [x] Extras pedidos durante la entrega: bloques de apps arrastrables entre canales, elegir el audífono activo
+      cuando hay varios conectados (ventana y bandeja; la elección se olvida al desconectarlo), barra lateral
+      minimizable, ChatMix como barra de balance con marca central y nombres de apps de la Store desde su paquete.
+      Medido en reposo con la ventana cerrada: ~21 MB de memoria activa y 0 % de CPU.
 
 #### 5.2 — Avisos · `v0.6.0`
 - [ ] **Aviso de preset al abrir una app** (juego configurado o nuevo), con el icono del `.exe`: cambiar solo esta
