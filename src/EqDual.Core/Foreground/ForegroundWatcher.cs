@@ -175,20 +175,74 @@ public sealed class ForegroundWatcher : IDisposable
         return found;
     }
 
-    /// <summary>Nombre de los metadatos del ejecutable (descripción o producto), o <c>null</c> si no trae.</summary>
+    /// <summary>
+    /// Nombre declarado por la app, o <c>null</c> si no trae uno útil: para apps de la Microsoft Store, el del
+    /// paquete (el que muestra el menú Inicio); si no, la descripción o el producto del ejecutable. Un nombre igual
+    /// al del archivo ("WhatsApp.Root" en WhatsApp.Root.exe) no cuenta: es un valor por defecto, no un nombre.
+    /// </summary>
     private static string? ReadVersionName(string path)
     {
+        if (PackageDisplayName(path) is { } packaged) return packaged;
+        var fileName = Path.GetFileNameWithoutExtension(path);
         try
         {
             var info = FileVersionInfo.GetVersionInfo(path);
-            if (!string.IsNullOrWhiteSpace(info.FileDescription)) return info.FileDescription.Trim();
-            if (!string.IsNullOrWhiteSpace(info.ProductName)) return info.ProductName.Trim();
+            foreach (var candidate in new[] { info.FileDescription, info.ProductName })
+                if (!string.IsNullOrWhiteSpace(candidate) && !candidate.Trim().Equals(fileName, StringComparison.OrdinalIgnoreCase))
+                    return candidate.Trim();
         }
         catch (Exception)
         {
             // Sin acceso a los metadatos o ruta rara
         }
         return null;
+    }
+
+    /// <summary>Nombre de una app empaquetada (carpeta WindowsApps), leído de su AppxManifest.xml.</summary>
+    private static string? PackageDisplayName(string path)
+    {
+        const string marker = @"\WindowsApps\";
+        var i = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (i < 0) return null;
+        var rest = path[(i + marker.Length)..];
+        var slash = rest.IndexOf('\\');
+        if (slash < 0) return null;
+        var packageFullName = rest[..slash];
+        var manifestPath = Path.Combine(path[..(i + marker.Length)], packageFullName, "AppxManifest.xml");
+        try
+        {
+            var doc = System.Xml.Linq.XDocument.Load(manifestPath);
+            var all = doc.Descendants().ToList();
+            var exe = Path.GetFileName(path);
+            // La aplicación del paquete cuyo ejecutable es este; si no, el nombre del paquete
+            var app = all.FirstOrDefault(e => e.Name.LocalName == "Application"
+                && string.Equals(Path.GetFileName((string?)e.Attribute("Executable") ?? ""), exe, StringComparison.OrdinalIgnoreCase));
+            var name = (string?)app?.Descendants().FirstOrDefault(e => e.Name.LocalName == "VisualElements")?.Attribute("DisplayName")
+                ?? all.FirstOrDefault(e => e.Name.LocalName == "Properties")?.Elements().FirstOrDefault(e => e.Name.LocalName == "DisplayName")?.Value;
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            if (name.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase))
+            {
+                var identity = (string?)all.FirstOrDefault(e => e.Name.LocalName == "Identity")?.Attribute("Name");
+                name = identity is null ? null : ResolveResource(packageFullName, identity, name);
+            }
+            return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        }
+        catch (Exception)
+        {
+            return null; // manifiesto ilegible o sin permiso
+        }
+    }
+
+    /// <summary>Traduce un nombre "ms-resource:" del manifiesto al texto en el idioma del sistema.</summary>
+    private static string? ResolveResource(string packageFullName, string packageName, string resource)
+    {
+        var key = resource["ms-resource:".Length..];
+        var uri = key.StartsWith("//") ? $"ms-resource:{key}"
+            : key.Contains('/') ? $"ms-resource://{packageName}/{key.TrimStart('/')}"
+            : $"ms-resource://{packageName}/Resources/{key}";
+        var text = new System.Text.StringBuilder(512);
+        return Native.SHLoadIndirectString($"@{{{packageFullName}? {uri}}}", text, text.Capacity, IntPtr.Zero) == 0
+            ? text.ToString() : null;
     }
 
     public void Dispose()
@@ -199,6 +253,9 @@ public sealed class ForegroundWatcher : IDisposable
 
     private static class Native
     {
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+        public static extern int SHLoadIndirectString(string source, System.Text.StringBuilder output, int size, IntPtr reserved);
+
         public const uint ProcessQueryLimitedInformation = 0x1000, StillActive = 259;
         public const int ErrorAccessDenied = 5;
         public const uint GaRootOwner = 3;
