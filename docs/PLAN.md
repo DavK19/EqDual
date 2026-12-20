@@ -196,15 +196,24 @@ Entregas propuestas (cada una cierra con su versión):
       pantalla» por HDAUDIO y lo virtual (Sonar, Steam) por ROOT, así que se avisa por salidas externas (USB o
       Bluetooth estéreo) que no sean pantallas, una vez por aparato y por sesión. «Configurar» registra el audífono
       con corrección vacía y lo deja activo (el editor completo llega en la 5.3). En Bluetooth, el micrófono de manos
-      libres nunca se pone como predeterminado. Pendiente para la 5.3: elegir el micrófono de audífonos con nombre
-      genérico («USB Audio Device»).
+      libres nunca se pone como predeterminado. El micrófono de audífonos con nombre genérico se elige a mano en la 5.3.
 
 #### 5.3 — Editor de EQ y audífonos · `v0.7.0`
-- [ ] **Editor de EQ**: bandas con la curva en vivo, preamp automático, comparar con Plano y presets de uso propios.
-- [ ] **Renombrar audífonos** desde la pantalla Audífonos: el nombre visible es propio (p. ej. «Truthear Gate»)
+- [x] **Editor de EQ**: bandas con la curva en vivo, preamp automático, comparar con Plano y presets de uso propios.
+      Página Ecualizador con pestañas «Presets de uso» / «EQ del audífono»: arrastrar puntos (rueda = Q, doble clic
+      agrega), tabla de bandas, nuevo / guardar como / importar (.txt de APO o AutoEq) / borrar los propios. Lo
+      editado se oye al momento desde archivos aparte (`preview-use.txt`, `preview-correction.txt`) incluidos en
+      `active.txt`, sin tocar el guardado hasta Guardar. Los archivos con líneas que el editor no sabe escribir
+      (GraphicEQ, Channel…) se abren solo para ver. Los presets incluidos se editan pero no se borran (se recrearían).
+- [x] **Renombrar audífonos** desde la pantalla Audífonos: el nombre visible es propio (p. ej. «Truthear Gate»)
       y se muestra aparte el nombre que da Windows al dispositivo (p. ej. «UGREEN CM720»), que es el que se usa
-      para reconocerlo. El nombre se ve en la ventana, la bandeja, el indicador y los avisos.
-- [ ] **EQ por audífono editable con variantes** (Neutra, Más graves…) y búsqueda de su corrección en AutoEq.
+      para reconocerlo. El nombre se ve en la ventana, la bandeja, el indicador y los avisos. También se elige la
+      salida y el micrófono (guardado por id: resuelve los de nombre genérico), y `active.txt` usa el GUID de la
+      salida conectada además del patrón.
+- [x] **EQ por audífono editable con variantes** (Neutra, Más graves…) y búsqueda de su corrección en AutoEq.
+      Variantes en el perfil (`Variants`; la activa es `CorrectionPreset`), archivos nuevos en `correction\variantes\`.
+      AutoEq: se descarga `results/INDEX.md` del repositorio público (caché de una semana en la carpeta de settings)
+      y el `ParametricEQ.txt` de la medición elegida.
 
 #### 5.4 — Para cualquier PC · `v0.8.0`
 - [ ] **Primer arranque guiado**: detectar Equalizer APO, preparar carpeta y permisos (un aviso de administrador),
