@@ -72,6 +72,7 @@ public sealed class ForegroundWatcher : IDisposable
         if (hwnd == IntPtr.Zero) return null;
         Native.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0 || ProcessInfo.ExePath(pid) is not { } path) return null;
+        var frame = IntPtr.Zero;
 
         // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
         // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
@@ -81,8 +82,9 @@ public sealed class ForegroundWatcher : IDisposable
         {
             path = appPath;
             pid = appPid; // el título debe salir de la app, no del host compartido
+            frame = hwnd; // ...salvo que la app no tenga ventana propia: entonces el del marco
         }
-        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid, hwnd));
+        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid, frame));
     }
 
     /// <summary>
@@ -110,16 +112,21 @@ public sealed class ForegroundWatcher : IDisposable
         return title;
     }
 
+    /// <summary>
+    /// Si el proceso sigue abierto. Con acceso denegado (juegos con anticheat, procesos elevados) se da por vivo:
+    /// si no, su nombre se releería en cada llamada.
+    /// </summary>
     private static bool IsAlive(uint pid)
     {
+        var handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero) return Marshal.GetLastWin32Error() == Native.ErrorAccessDenied;
         try
         {
-            using var process = Process.GetProcessById((int)pid);
-            return !process.HasExited;
+            return Native.GetExitCodeProcess(handle, out var code) && code == Native.StillActive;
         }
-        catch (Exception)
+        finally
         {
-            return false;
+            Native.CloseHandle(handle);
         }
     }
 
@@ -182,6 +189,18 @@ public sealed class ForegroundWatcher : IDisposable
 
     private static class Native
     {
+        public const uint ProcessQueryLimitedInformation = 0x1000, StillActive = 259;
+        public const int ErrorAccessDenied = 5;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+
+        [DllImport("kernel32.dll")]
+        public static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+        [DllImport("kernel32.dll")]
+        public static extern bool CloseHandle(IntPtr handle);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
 
