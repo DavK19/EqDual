@@ -178,8 +178,8 @@ public sealed class ForegroundWatcher : IDisposable
     /// <summary>
     /// Nombre declarado por la app, o <c>null</c> si no trae uno útil: para apps de la Microsoft Store, el del
     /// paquete (el que muestra el menú Inicio); si no, la descripción o el producto del ejecutable. Un nombre igual
-    /// al del archivo y con aspecto técnico ("WhatsApp.Root" en WhatsApp.Root.exe) no cuenta: es un valor por
-    /// defecto del proyecto. "Discord" en Discord.exe sí vale.
+    /// al del archivo solo vale si es una palabra limpia (solo letras y espacios, como "Discord" en Discord.exe):
+    /// "WhatsApp.Root", "MyGame-Win64-Shipping" o "cs2" son valores por defecto del proyecto y se ignoran.
     /// </summary>
     private static string? ReadVersionName(string path)
     {
@@ -200,7 +200,7 @@ public sealed class ForegroundWatcher : IDisposable
     }
 
     private static bool IsTechnicalDefault(string name, string fileName) =>
-        name.Equals(fileName, StringComparison.OrdinalIgnoreCase) && name.Contains('.');
+        name.Equals(fileName, StringComparison.OrdinalIgnoreCase) && !name.All(c => char.IsLetter(c) || c == ' ');
 
     /// <summary>Nombre de una app empaquetada (carpeta WindowsApps), leído de su AppxManifest.xml.</summary>
     private static string? PackageDisplayName(string path)
