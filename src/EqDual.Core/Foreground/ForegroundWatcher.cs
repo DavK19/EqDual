@@ -24,6 +24,8 @@ public sealed class ForegroundWatcher : IDisposable
     private readonly Native.WinEventDelegate _callback; // referencia viva: si el GC la recoge, Windows llamaría a memoria liberada
     private readonly IntPtr _hook;
     private readonly Timer _debounceTimer;
+    private const int MaxStoreRetries = 3;
+    private int _storeRetries;
 
     // Leer los metadatos de un .exe toca el disco: se guarda el resultado por ruta
     private static readonly ConcurrentDictionary<string, string> DisplayNames = new(StringComparer.OrdinalIgnoreCase);
@@ -38,14 +40,26 @@ public sealed class ForegroundWatcher : IDisposable
             // Callback de temporizador del sistema: una excepción sin capturar cerraría la app
             try
             {
-                ForegroundChanged?.Invoke(CurrentApp());
+                var app = CurrentApp();
+                // Una app de la Store recién enfocada puede mostrar el marco antes de acoplar su ventana real:
+                // se vuelve a mirar unas veces antes de dar por bueno "ApplicationFrameHost"
+                if (app is not null && IsStoreHost(app.Exe) && Interlocked.Increment(ref _storeRetries) <= MaxStoreRetries)
+                {
+                    _debounceTimer!.Change(Debounce, Timeout.InfiniteTimeSpan);
+                    return;
+                }
+                ForegroundChanged?.Invoke(app);
             }
             catch (Exception ex)
             {
                 Log.Error($"Error al procesar el cambio de app en primer plano: {ex}");
             }
         });
-        _callback = (_, _, _, _, _, _, _) => _debounceTimer.Change(Debounce, Timeout.InfiniteTimeSpan);
+        _callback = (_, _, _, _, _, _, _) =>
+        {
+            Interlocked.Exchange(ref _storeRetries, 0); // un cambio de foco real reinicia los reintentos
+            _debounceTimer.Change(Debounce, Timeout.InfiniteTimeSpan);
+        };
         _hook = Native.SetWinEventHook(Native.EventSystemForeground, Native.EventSystemForeground, IntPtr.Zero,
             _callback, 0, 0, Native.WinEventOutOfContext | Native.WinEventSkipOwnProcess);
         if (_hook == IntPtr.Zero) Log.Error("No se pudo instalar el hook de primer plano");
@@ -61,7 +75,7 @@ public sealed class ForegroundWatcher : IDisposable
 
         // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
         // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
-        if (Path.GetFileName(path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)
+        if (IsStoreHost(Path.GetFileName(path))
             && StoreAppPid(hwnd, pid) is { } appPid
             && ExePath(appPid) is { } appPath)
         {
@@ -69,6 +83,8 @@ public sealed class ForegroundWatcher : IDisposable
         }
         return new ForegroundApp(Path.GetFileName(path), DisplayNames.GetOrAdd(path, ReadDisplayName));
     }
+
+    private static bool IsStoreHost(string exe) => exe.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Proceso de la primera ventana hija que no pertenece al host (la de la app de la Store).</summary>
     private static uint? StoreAppPid(IntPtr hostWindow, uint hostPid)
