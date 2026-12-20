@@ -168,17 +168,24 @@ animaciones suaves que respetan «reducir movimiento».
 Entregas propuestas (cada una cierra con su versión):
 
 #### 5.1 — Nueva interfaz · `v0.5.0`
-- [ ] Ventana nueva con barra lateral, tema oscuro/claro, color de resalte y animaciones.
-- [ ] Icono nuevo (`.ico` del ejecutable y bandeja, refinado a 16 px) en el color de resalte.
-- [ ] **Mezclador**: canales Juego / Chat / Media con volumen por app y su preset, y el ChatMix arriba
-      (el slider fija el nivel propio de la app y el ChatMix atenúa encima).
+- [ ] Ventana nueva con barra lateral, tema oscuro/claro, color de resalte y animaciones. Con el dibujo por
+      software (Fase 4), animaciones cortas y solo con la ventana abierta; medir CPU. El indicador y los avisos
+      sobre un juego no se animan (o solo un fundido breve).
+- [ ] Icono nuevo (`.ico` del ejecutable y bandeja, refinado a 16 px) en el color de resalte. «Sin audífono» no
+      depende del color: icono atenuado y tachado, para distinguirlo con cualquier resalte (incluso uno gris).
+- [ ] **Mezclador**: canales Juego / Chat / Media con volumen por app y el ChatMix arriba (el slider fija el
+      nivel propio de la app y el ChatMix atenúa encima). Hasta la 5.5 hay un solo preset activo a la vez: el
+      Mezclador muestra ese preset, no uno por canal (el preset por canal llega con la EQ simultánea).
 - [ ] Indicador del ChatMix rediseñado y pantalla de Opciones (apariencia y avisos).
 
 #### 5.2 — Avisos · `v0.6.0`
 - [ ] **Aviso de preset al abrir una app** (juego configurado o nuevo), con el icono del `.exe`: cambiar solo esta
       vez o guardar como regla; temporal, desactivable por app o del todo, en la esquina elegida, sin quitar el foco.
-- [ ] **Aviso de audífono nuevo** (USB o Bluetooth): solo salidas de tipo audífono/headset; en Bluetooth la salida
-      estéreo (no la de manos libres); «Configurar» abre Audífonos con ese dispositivo elegido.
+      Sale **una vez por inicio del proceso** (nuevo PID de ese exe), no en cada cambio de foco ni al alternar con Alt+Tab.
+- [ ] **Aviso de audífono nuevo** (USB o Bluetooth): en Bluetooth la salida estéreo (no la de manos libres);
+      «Configurar» abre Audífonos con ese dispositivo elegido. Antes, medir qué tipo (form factor) informan los
+      dispositivos reales (CM720, dongle Arctis, Bluetooth): muchos USB dicen «Speakers». Si el filtro no es fiable,
+      avisar por toda salida nueva excepto pantallas (HDMI/DisplayPort), con «No es un audífono» para silenciarla.
 
 #### 5.3 — Editor de EQ y audífonos · `v0.7.0`
 - [ ] **Editor de EQ**: bandas con la curva en vivo, preamp automático, comparar con Plano y presets de uso propios.
@@ -187,8 +194,9 @@ Entregas propuestas (cada una cierra con su versión):
 #### 5.4 — Para cualquier PC · `v0.8.0`
 - [ ] **Primer arranque guiado**: detectar Equalizer APO, preparar carpeta y permisos (un aviso de administrador),
       elegir y nombrar audífonos. Audífonos configurables desde la app (nada fijo en el código).
-- [ ] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos): decidir si el repo se hace
-      público o el zip se comparte por otro medio.
+- [ ] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos), al terminar toda la Fase 5:
+      decidir si el repo se hace público o el zip se comparte por otro medio. El exe actual necesita el runtime de
+      .NET 10 Desktop: publicar self-contained para ese release, o indicar e instalar el runtime en el primer arranque.
 
 #### 5.5 — EQ simultánea · `v0.9.0`
 - [ ] **EQ distinta por canal al mismo tiempo** con dispositivos virtuales (opción C; medir latencia antes).
