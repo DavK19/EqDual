@@ -63,6 +63,7 @@ public sealed class AppHost : IDisposable
     private string? _appliedMicId;
     private HeadphoneMatch? _headphone;
     private IReadOnlyList<HeadphoneMatch> _connected = [];
+    private readonly HashSet<string> _notifiedOutputs = new(StringComparer.OrdinalIgnoreCase); // avisadas en esta sesión
     private HashSet<string>? _activeOutputs; // salidas activas en la última lectura (null hasta la primera: al iniciar no se avisa)
     private string _usePreset;
     private ForegroundApp? _presetApp;
@@ -645,8 +646,13 @@ public sealed class AppHost : IDisposable
                 var devices = _devices.GetActiveDevices();
                 // Salidas nuevas desde la última lectura que podrían ser audífonos sin configurar
                 if (_activeOutputs is not null && _settings.HeadphoneNotices)
-                    newHeadphones = NewHeadphoneDetector.Find(_activeOutputs, devices, _settings.Headphones,
-                        _settings.ExcludePatterns, _settings.DismissedOutputs);
+                {
+                    // Cada salida avisa una vez por sesión: una reconexión (suspensión, Bluetooth que se reconecta)
+                    // no vuelve a avisar si ya se la ignoró o se pulsó «Ahora no»
+                    newHeadphones = NewHeadphoneDetector.Find(_activeOutputs.Concat(_notifiedOutputs).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                        devices, _settings.Headphones, _settings.ExcludePatterns, _settings.DismissedOutputs);
+                    _notifiedOutputs.UnionWith(newHeadphones.Select(d => d.Id));
+                }
                 _activeOutputs = devices.Where(d => d.Flow == DeviceFlow.Playback).Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 connected = HeadphoneSelector.SelectAll(devices, _settings.Headphones, _settings.ExcludePatterns);
                 // La elección a mano dura mientras ese audífono siga conectado: al desconectarlo vuelve la prioridad
@@ -716,18 +722,26 @@ public sealed class AppHost : IDisposable
     /// <summary>
     /// «Configurar» desde el aviso: registra el audífono con una corrección vacía (no cambia el sonido; se edita en
     /// la pantalla de Audífonos) para que EqDual lo reconozca, lo use como salida predeterminada y le aplique el preset
-    /// de uso. En Bluetooth se excluye la salida de manos libres para que no se elija esa.
+    /// de uso. Pasa a ser el audífono activo.
     /// </summary>
-    /// <returns>El audífono registrado (o el que ya existía con ese nombre).</returns>
-    public HeadphoneProfile AddHeadphone(AudioDevice device)
+    /// <returns>El audífono registrado y si se agregó (falso si ya había uno que reconoce esa salida).</returns>
+    public (HeadphoneProfile Profile, bool Added) AddHeadphone(AudioDevice device)
     {
         HeadphoneProfile profile;
         lock (_gate)
         {
-            var name = device.DisplayName.Trim();
-            if (_settings.Headphones.FirstOrDefault(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } existing)
-                return existing;
-            var pattern = string.IsNullOrWhiteSpace(device.InterfaceName) ? device.Name : device.InterfaceName.Trim();
+            // Ya reconocido (p. ej. se configuró desde otro aviso de la cola): no se duplica
+            if (_settings.Headphones.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h.DevicePattern)
+                    && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase)) is { } known)
+                return (known, false);
+            // Nombre único: si ya hay otro audífono con ese nombre (que no reconoce esta salida), se numera
+            var baseName = device.DisplayName.Trim();
+            var name = baseName;
+            for (var n = 2; _settings.Headphones.Any(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++)
+                name = $"{baseName} ({n})";
+            // El nombre del aparato reconoce su salida y su micrófono; si es genérico ("USB Audio Device") también
+            // reconocería otros (una webcam, otro dongle): entonces se usa el nombre completo de la salida
+            var pattern = IsGenericName(device.InterfaceName) ? device.Name : device.InterfaceName.Trim();
             var file = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".txt";
             var correction = Path.Combine(_settings.ApoEqDualDirectory, "correction", file);
             try
@@ -744,19 +758,24 @@ public sealed class AppHost : IDisposable
             }
             profile = new HeadphoneProfile(name, pattern, file);
             var headphones = _settings.Headphones.Append(profile).ToList();
-            var exclude = _settings.ExcludePatterns.ToList();
-            if (new HeadphoneNotice(device).IsBluetooth)
-                foreach (var handsFree in new[] { "Hands-Free", "Manos libres" })
-                    if (!exclude.Contains(handsFree, StringComparer.OrdinalIgnoreCase)) exclude.Add(handsFree);
+            // Se acaba de conectar y configurar: pasa a ser el activo aunque haya otro audífono conectado
             _settings.Headphones = headphones;
-            _settings.ExcludePatterns = exclude;
-            _store.TryUpdate(s => (s.Headphones, s.ExcludePatterns) = (headphones, exclude));
+            _settings.PreferredHeadphone = name;
+            _store.TryUpdate(s => (s.Headphones, s.PreferredHeadphone) = (headphones, name));
             Log.Info($"Audífono agregado: {name} (coincide con «{pattern}»)");
             WriteApoConfig();
         }
         RefreshDevices();
-        return profile;
+        return (profile, true);
     }
+
+    private static readonly string[] GenericNames =
+        ["USB Audio Device", "USB Audio", "USB Audio DAC", "USB Audio CODEC", "USB2.0 Device", "USB Advanced Audio Device",
+         "Headphones", "Headset", "Speakers", "Audio Device", "Generic USB Audio"];
+
+    private static bool IsGenericName(string interfaceName) =>
+        string.IsNullOrWhiteSpace(interfaceName)
+        || GenericNames.Any(g => interfaceName.Trim().Equals(g, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Si la barra lateral de la ventana está minimizada.</summary>
     public bool SidebarCollapsed

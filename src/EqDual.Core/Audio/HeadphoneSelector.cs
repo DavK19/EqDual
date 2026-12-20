@@ -35,12 +35,18 @@ public static class HeadphoneSelector
         return result;
     }
 
+    /// <summary>
+    /// Primera salida o micrófono que coincide. Entre las salidas, la de manos libres de un Bluetooth (BTHHFENUM, peor
+    /// sonido) solo se usa si no hay otra; el micrófono de manos libres sí vale (suele ser el único del audífono).
+    /// </summary>
     private static AudioDevice? Find(
         IReadOnlyList<AudioDevice> devices, DeviceFlow flow, string pattern, IReadOnlyList<string> excludePatterns) =>
-        devices.FirstOrDefault(d =>
-            d.Flow == flow
-            && Contains(d.Name, pattern)
-            && !excludePatterns.Any(x => Contains(d.Name, x)));
+        devices.Where(d =>
+                d.Flow == flow
+                && Contains(d.Name, pattern)
+                && !excludePatterns.Any(x => Contains(d.Name, x)))
+            .OrderBy(d => flow == DeviceFlow.Playback && d.Enumerator.Equals("BTHHFENUM", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .FirstOrDefault();
 
     private static bool Contains(string text, string pattern) =>
         !string.IsNullOrWhiteSpace(pattern) && text.Contains(pattern, StringComparison.OrdinalIgnoreCase);

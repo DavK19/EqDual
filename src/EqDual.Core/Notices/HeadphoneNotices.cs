@@ -30,6 +30,10 @@ public static class NewHeadphoneDetector
                 && !dismissed.Contains(d.Id, StringComparer.OrdinalIgnoreCase)
                 && !profiles.Any(p => Contains(d.Name, p.DevicePattern))
                 && !excludePatterns.Any(x => Contains(d.Name, x)))
+            // Un mismo aparato puede traer varias salidas (Altavoces y Auriculares del mismo DAC): un aviso por
+            // aparato, con la salida de audífonos si la tiene
+            .GroupBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderBy(d => d.FormFactor is FormFactor.Headphones or FormFactor.Headset ? 0 : 1).First())
             .ToList();
 
     private static bool Contains(string text, string pattern) =>

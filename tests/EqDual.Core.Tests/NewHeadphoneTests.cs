@@ -27,4 +27,17 @@ public class NewHeadphoneTests
 
         Assert.True(expected == (found.Count == 1), caso);
     }
+
+    [Fact]
+    public void UnAvisoPorAparatoConVariasSalidas()
+    {
+        AudioDevice Output(string id, string name, FormFactor form) =>
+            new(id, name, DeviceFlow.Playback) { InterfaceName = "Moondrop Dawn Pro", Enumerator = "USB", FormFactor = form };
+
+        var found = NewHeadphoneDetector.Find(new HashSet<string>(),
+            [Output("a", "Altavoces (Moondrop Dawn Pro)", FormFactor.Speakers), Output("b", "Auriculares (Moondrop Dawn Pro)", FormFactor.Headphones)],
+            Profiles, [], []);
+
+        Assert.Equal("b", Assert.Single(found).Id);
+    }
 }

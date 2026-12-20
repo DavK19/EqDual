@@ -15,6 +15,7 @@ namespace EqDual.App;
 public abstract class ToastWindow : Window
 {
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(100);
+    private static readonly List<ToastWindow> Shown = []; // avisos a la vista: se apilan en vez de taparse
 
     private readonly DispatcherTimer _timer;
     private TimeSpan _total;
@@ -55,6 +56,9 @@ public abstract class ToastWindow : Window
         };
     }
 
+    /// <summary>Si el aviso está a la vista (no oculto ni desvaneciéndose).</summary>
+    protected bool IsShowingToast => _visible;
+
     /// <summary>Si la cuenta debe esperar además del mouse encima (p. ej. con una lista desplegada).</summary>
     protected virtual bool KeepOpen => false;
 
@@ -89,6 +93,7 @@ public abstract class ToastWindow : Window
         }
         else Opacity = 1;
         _visible = true;
+        if (!Shown.Contains(this)) Shown.Add(this);
         _timer.Start();
     }
 
@@ -98,20 +103,27 @@ public abstract class ToastWindow : Window
         _timer.Stop();
         if (!_visible) return;
         _visible = false;
+        Shown.Remove(this);
         OnDismissing();
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(180));
         fade.Completed += (_, _) =>
         {
-            if (!_visible) Hide();
+            if (_visible) return;
+            Hide();
+            OnDismissed();
         };
         BeginAnimation(OpacityProperty, fade);
     }
 
     protected virtual void OnDismissing() { }
 
+    /// <summary>Ya oculto tras el fundido (p. ej. para mostrar el siguiente aviso de una cola).</summary>
+    protected virtual void OnDismissed() { }
+
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();
+        Shown.Remove(this);
         base.OnClosed(e);
     }
 
@@ -133,6 +145,12 @@ public abstract class ToastWindow : Window
         var area = info.Work;
         var x = corner == "BottomLeft" ? area.Left + gap : area.Right - w - gap;
         var y = area.Bottom - h - gap;
+        // Si otro aviso ocupa ese lugar, este va encima de él
+        foreach (var other in Shown)
+        {
+            if (other == this || !GetWindowRect(new WindowInteropHelper(other).Handle, out var o)) continue;
+            if (x < o.Right && x + w > o.Left && y < o.Bottom && y + h > o.Top) y = o.Top - h;
+        }
         SetWindowPos(hwnd, HwndTopmost, x, y, 0, 0, SwpNoSize | SwpNoActivate);
     }
 

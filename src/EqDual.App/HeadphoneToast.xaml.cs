@@ -15,11 +15,13 @@ public sealed partial class HeadphoneToast : ToastWindow
     private const string BluetoothIcon = "M7 7l10 10-5 5V2l5 5L7 17";
 
     private readonly AppHost _host;
-    private readonly Action<string> _configure;
+    private readonly Action<string, bool> _configure;
     private HeadphoneNotice? _notice;
+    private readonly Queue<HeadphoneNotice> _pending = []; // varios aparatos a la vez: uno tras otro
+    private (string Corner, string Accent, bool Animate) _look;
 
-    /// <param name="configure">Abre la ventana en Audífonos con el audífono recién agregado (por nombre).</param>
-    internal HeadphoneToast(AppHost host, Action<string> configure)
+    /// <param name="configure">Abre la ventana en Audífonos con ese audífono (nombre y si se acaba de agregar).</param>
+    internal HeadphoneToast(AppHost host, Action<string, bool> configure)
     {
         _host = host;
         _configure = configure;
@@ -28,6 +30,13 @@ public sealed partial class HeadphoneToast : ToastWindow
 
     internal void ShowNotice(HeadphoneNotice notice, string corner, string accentHex, bool animate)
     {
+        _look = (corner, accentHex, animate);
+        // Con un aviso a la vista, el nuevo espera su turno (así los botones nunca actúan sobre otro aparato)
+        if (IsShowingToast)
+        {
+            if (_notice?.Device.Id != notice.Device.Id && _pending.All(p => p.Device.Id != notice.Device.Id)) _pending.Enqueue(notice);
+            return;
+        }
         _notice = notice;
         SetAccent(accentHex);
         DeviceName.Text = notice.Device.DisplayName;
@@ -38,12 +47,18 @@ public sealed partial class HeadphoneToast : ToastWindow
         ShowToast(Card, corner, TimeSpan.FromSeconds(20), animate);
     }
 
+    protected override void OnDismissed()
+    {
+        if (_pending.TryDequeue(out var next)) ShowNotice(next, _look.Corner, _look.Accent, _look.Animate);
+    }
+
     private void Configure_Click(object sender, RoutedEventArgs e)
     {
+        var notice = _notice;
         Dismiss();
-        if (_notice is null) return;
-        var profile = _host.AddHeadphone(_notice.Device);
-        _configure(profile.Name);
+        if (notice is null) return;
+        var (profile, added) = _host.AddHeadphone(notice.Device);
+        _configure(profile.Name, added);
     }
 
     private void Dismiss_Click(object sender, RoutedEventArgs e)

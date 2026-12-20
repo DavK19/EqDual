@@ -555,13 +555,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Abre Opciones en la tarjeta de Audífonos (desde «Configurar» del aviso de audífono nuevo).</summary>
-    /// <param name="addedName">Audífono recién agregado (se nombra en la nota).</param>
-    public void ShowHeadphones(string addedName)
+    /// <param name="name">Audífono configurado desde el aviso.</param>
+    /// <param name="added">Si se acaba de agregar (falso si ya estaba: no se muestra la nota).</param>
+    public void ShowHeadphones(string name, bool added)
     {
         NavList.SelectedItem = NavOptions;
         HeadphonesList.ItemsSource = _host.Headphones;
-        NewHeadphoneHint.Visibility = Visibility.Visible;
-        NewHeadphoneHint.Text = $"«{addedName}» se agregó con una corrección vacía: suena igual que antes. Para que reciba la EQ, " +
+        NewHeadphoneHint.Visibility = added ? Visibility.Visible : Visibility.Collapsed;
+        NewHeadphoneHint.Text = $"«{name}» se agregó con una corrección vacía: suena igual que antes. Para que reciba la EQ, " +
             "Equalizer APO debe estar instalado en esa salida (Configurator de Equalizer APO). Su corrección se podrá editar aquí en la próxima versión.";
         // Tras mostrarse la página: desplazarse hasta la tarjeta
         Dispatcher.BeginInvoke(() => HeadphonesCard.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);

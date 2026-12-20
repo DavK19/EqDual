@@ -117,10 +117,10 @@ public partial class App : Application
             host.HeadphoneNoticeRaised += notice => Dispatcher.BeginInvoke(() =>
             {
                 var look = host.Appearance;
-                _headphoneToast ??= new HeadphoneToast(host, name =>
+                _headphoneToast ??= new HeadphoneToast(host, (name, added) =>
                 {
                     OpenWindow(host, store);
-                    _window?.ShowHeadphones(name);
+                    _window?.ShowHeadphones(name, added);
                 });
                 _headphoneToast.ShowNotice(notice, host.Options.NoticeCorner, look.AccentColor, UiTheme.AnimationsOn(look));
             });
