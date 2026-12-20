@@ -16,24 +16,35 @@ public sealed class SettingsStore(string path)
     /// <summary>Carga la configuración; si no existe, crea el archivo con los valores por defecto.</summary>
     public AppSettings Load()
     {
-        if (File.Exists(FilePath))
-        {
-            try
-            {
-                return Normalize(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options));
-            }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            {
-                // Un archivo dañado o ilegible no debe impedir que la app arranque: se usan los valores
-                // por defecto y se conserva el archivo original para poder revisarlo
-                Log.Error($"No se pudo leer settings.json, se usan valores por defecto: {ex.Message}");
-                return new AppSettings();
-            }
-        }
+        if (TryLoad(out var settings)) return settings;
+        // Un archivo dañado o ilegible no debe impedir que la app arranque: se usan los valores
+        // por defecto y se conserva el archivo original para poder revisarlo
+        return new AppSettings();
+    }
 
-        var settings = new AppSettings();
-        Save(settings);
-        return settings;
+    /// <summary>
+    /// Como <see cref="Load"/>, pero devuelve <c>false</c> si el archivo existe y no se puede leer:
+    /// quien vaya a guardar después no debe sobrescribir un archivo que el usuario tiene a medio editar.
+    /// </summary>
+    public bool TryLoad(out AppSettings settings)
+    {
+        if (!File.Exists(FilePath))
+        {
+            settings = new AppSettings();
+            Save(settings);
+            return true;
+        }
+        try
+        {
+            settings = Normalize(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options));
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo leer settings.json: {ex.Message}");
+            settings = new AppSettings();
+            return false;
+        }
     }
 
     /// <summary>
@@ -53,12 +64,20 @@ public sealed class SettingsStore(string path)
         s.ExcludePatterns = (s.ExcludePatterns ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         s.IgnoredProcesses = (s.IgnoredProcesses ?? defaults.IgnoredProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         // Las reglas se comparan sin distinguir mayúsculas (CS2.exe == cs2.exe); el JSON no conserva el comparador
-        s.AppRules = new Dictionary<string, string>(
-            (s.AppRules ?? []).Where(r => !string.IsNullOrWhiteSpace(r.Key) && !string.IsNullOrWhiteSpace(r.Value)),
-            StringComparer.OrdinalIgnoreCase);
+        s.AppRules = IgnoreCase(s.AppRules);
+        s.AppNames = IgnoreCase(s.AppNames);
         if (string.IsNullOrWhiteSpace(s.DefaultUsePreset)) s.DefaultUsePreset = defaults.DefaultUsePreset;
         if (string.IsNullOrWhiteSpace(s.ApoEqDualDirectory)) s.ApoEqDualDirectory = defaults.ApoEqDualDirectory;
         return s;
+    }
+
+    /// <summary>Copia sin distinguir mayúsculas; si hay claves repetidas (cs2.exe y CS2.exe), gana la última.</summary>
+    private static Dictionary<string, string> IgnoreCase(Dictionary<string, string>? source)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in source ?? [])
+            if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(value)) result[key] = value;
+        return result;
     }
 
     public void Save(AppSettings settings) =>

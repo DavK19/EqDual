@@ -20,27 +20,42 @@ public sealed partial class ParametricPreset
     public double PreampDb { get; }
     public IReadOnlyList<ParametricFilter> Filters { get; }
 
-    private ParametricPreset(double preampDb, IReadOnlyList<ParametricFilter> filters)
+    /// <summary>
+    /// Líneas <c>Preamp:</c>/<c>Filter:</c> activas que no se pudieron interpretar (errores de tipeo o filtros
+    /// no soportados): no cuentan para la compensación, así que conviene avisar de ellas.
+    /// </summary>
+    public IReadOnlyList<string> Unparsed { get; }
+
+    private ParametricPreset(double preampDb, IReadOnlyList<ParametricFilter> filters, IReadOnlyList<string> unparsed)
     {
         PreampDb = preampDb;
         Filters = filters;
+        Unparsed = unparsed;
     }
 
     public static ParametricPreset Parse(string text)
     {
         double preamp = 0;
         var filters = new List<ParametricFilter>();
+        var unparsed = new List<string>();
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.Trim();
             var p = PreampRegex().Match(line);
-            if (p.Success)
+            if (p.Success && TryNum(p.Groups[1].Value, out var db))
             {
-                preamp += Num(p.Groups[1].Value);
+                preamp += db;
                 continue;
             }
             var f = FilterRegex().Match(line);
-            if (!f.Success) continue;
+            if (!f.Success
+                || !TryNum(f.Groups[2].Value, out var freq)
+                || !TryNum(f.Groups[3].Value, out var gain)
+                || freq <= 0)
+            {
+                if (IsActiveDirective(line)) unparsed.Add(line);
+                continue;
+            }
             var type = f.Groups[1].Value.ToUpperInvariant() switch
             {
                 "LSC" or "LS" => FilterType.LowShelf,
@@ -48,10 +63,10 @@ public sealed partial class ParametricPreset
                 _ => FilterType.Peak,
             };
             // Sin Q (LS/HS clásicos) se asume pendiente de 12 dB/oct, Q ≈ 0.71
-            var q = f.Groups[4].Success ? Num(f.Groups[4].Value) : 0.71;
-            filters.Add(new ParametricFilter(type, Num(f.Groups[2].Value), Num(f.Groups[3].Value), q));
+            var q = f.Groups[4].Success && TryNum(f.Groups[4].Value, out var parsedQ) && parsedQ > 0 ? parsedQ : 0.71;
+            filters.Add(new ParametricFilter(type, freq, gain, q));
         }
-        return new ParametricPreset(preamp, filters);
+        return new ParametricPreset(preamp, filters, unparsed);
     }
 
     /// <summary>
@@ -117,11 +132,19 @@ public sealed partial class ParametricPreset
         return 20 * Math.Log10(h.Magnitude);
     }
 
-    private static double Num(string s) => double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+    private static bool TryNum(string s, out double value) =>
+        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
-    [GeneratedRegex(@"^Preamp:\s*(-?[\d.]+)\s*dB", RegexOptions.IgnoreCase)]
+    private static bool IsActiveDirective(string line) =>
+        line.StartsWith("Preamp", StringComparison.OrdinalIgnoreCase)
+        || (line.StartsWith("Filter", StringComparison.OrdinalIgnoreCase)
+            && line.Contains(" ON ", StringComparison.OrdinalIgnoreCase));
+
+    // Signo opcional (+6 o -6) y valores como "1.2.3" se capturan aquí y se validan con TryNum
+    [GeneratedRegex(@"^Preamp:\s*([+-]?[\d.]+)\s*dB", RegexOptions.IgnoreCase)]
     private static partial Regex PreampRegex();
 
-    [GeneratedRegex(@"^Filter\s*\d*:\s*ON\s+(PK|PEQ|LSC|HSC|LS|HS)\s+Fc\s+([\d.]+)\s*Hz\s+Gain\s+(-?[\d.]+)\s*dB(?:\s+Q\s+([\d.]+))?", RegexOptions.IgnoreCase)]
+    // La pendiente opcional cubre los shelves de APO escritos como "LS 12dB" o "LSC 6 dB"
+    [GeneratedRegex(@"^Filter\s*\d*:\s*ON\s+(PK|PEQ|LSC|HSC|LS|HS)(?:\s+[\d.]+\s*dB)?\s+Fc\s+([\d.]+)\s*Hz\s+Gain\s+([+-]?[\d.]+)\s*dB(?:\s+Q\s+([\d.]+))?", RegexOptions.IgnoreCase)]
     private static partial Regex FilterRegex();
 }

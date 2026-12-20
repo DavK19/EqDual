@@ -77,7 +77,7 @@ internal sealed class TrayIcon : IDisposable
     public void Update(AppState s)
     {
         var audifono = s.Headphone is null ? "Sin audífono conectado" : $"Audífono: {s.Headphone.Profile.Name}";
-        var origen = s.IsManual ? "fijado a mano" : s.App;
+        var origen = s.IsManual ? "fijado a mano" : s.App?.DisplayName;
         var preset = $"Preset: {s.UsePreset}{(origen is null ? "" : $" ({origen})")}";
         _estadoAudifono.Header = audifono;
         _estadoPreset.Header = preset;
@@ -104,9 +104,10 @@ internal sealed class TrayIcon : IDisposable
             _asignarMenu.IsEnabled = false;
             return;
         }
-        _asignarMenu.Header = $"Asignar preset a {app}";
+        _asignarMenu.Header = $"Asignar preset a {app.DisplayName}";
+        _asignarMenu.ToolTip = app.Exe; // el ejecutable exacto, por si dos apps se llaman parecido
         _asignarMenu.IsEnabled = true;
-        var regla = _host.RuleFor(app);
+        var regla = _host.RuleFor(app.Exe);
         foreach (var p in presets)
             _asignarMenu.Items.Add(Check(p, regla == p, () => _host.AssignRule(app, p)));
         _asignarMenu.Items.Add(new Separator());

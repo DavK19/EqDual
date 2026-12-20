@@ -25,6 +25,9 @@ public sealed class AppSettings
     /// <summary>Reglas por app: ejecutable → preset de uso (por ejemplo <c>"cs2.exe": "Pasos"</c>).</summary>
     public Dictionary<string, string> AppRules { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Nombre visible de las apps con regla (<c>"msedge.exe": "Microsoft Edge"</c>), solo para mostrar.</summary>
+    public Dictionary<string, string> AppNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Preset para las apps sin regla.</summary>
     public string DefaultUsePreset { get; set; } = "Plano";
 

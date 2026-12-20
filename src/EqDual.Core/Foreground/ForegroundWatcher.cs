@@ -1,8 +1,15 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using EqDual.Core.Util;
 
 namespace EqDual.Core.Foreground;
+
+/// <summary>App en primer plano.</summary>
+/// <param name="Exe">Nombre del ejecutable (<c>msedge.exe</c>): identificador estable, el que se usa en las reglas.</param>
+/// <param name="DisplayName">Nombre visible (<c>Microsoft Edge</c>), solo para mostrar.</param>
+public sealed record ForegroundApp(string Exe, string DisplayName);
 
 /// <summary>
 /// Avisa cuando cambia la app en primer plano, con <c>SetWinEventHook</c> fuera de proceso:
@@ -18,28 +25,51 @@ public sealed class ForegroundWatcher : IDisposable
     private readonly IntPtr _hook;
     private readonly Timer _debounceTimer;
 
-    /// <summary>Se lanza (en un hilo del sistema) con el nombre del ejecutable, p. ej. <c>cs2.exe</c>, o <c>null</c> si no se pudo leer.</summary>
-    public event Action<string?>? ForegroundChanged;
+    // Leer los metadatos de un .exe toca el disco: se guarda el resultado por ruta
+    private static readonly ConcurrentDictionary<string, string> DisplayNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Se lanza (en un hilo del sistema) con la app en primer plano, o <c>null</c> si no se pudo leer.</summary>
+    public event Action<ForegroundApp?>? ForegroundChanged;
 
     public ForegroundWatcher()
     {
-        _debounceTimer = new Timer(_ => ForegroundChanged?.Invoke(CurrentExe()));
+        _debounceTimer = new Timer(_ => ForegroundChanged?.Invoke(CurrentApp()));
         _callback = (_, _, _, _, _, _, _) => _debounceTimer.Change(Debounce, Timeout.InfiniteTimeSpan);
         _hook = Native.SetWinEventHook(Native.EventSystemForeground, Native.EventSystemForeground, IntPtr.Zero,
             _callback, 0, 0, Native.WinEventOutOfContext | Native.WinEventSkipOwnProcess);
         if (_hook == IntPtr.Zero) Log.Error("No se pudo instalar el hook de primer plano");
     }
 
-    /// <summary>Ejecutable de la ventana en primer plano ahora mismo.</summary>
-    public static string? CurrentExe()
+    /// <summary>App de la ventana en primer plano ahora mismo.</summary>
+    public static ForegroundApp? CurrentApp()
     {
         var hwnd = Native.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return null;
         Native.GetWindowThreadProcessId(hwnd, out var pid);
-        return pid == 0 ? null : ExeName(pid);
+        if (pid == 0 || ExePath(pid) is not { } path) return null;
+        return new ForegroundApp(Path.GetFileName(path), DisplayNames.GetOrAdd(path, ReadDisplayName));
     }
 
-    private static string? ExeName(uint pid)
+    /// <summary>
+    /// Nombre visible del ejecutable: la "descripción del archivo" (la que muestra el Administrador de tareas),
+    /// si no el nombre del producto, y como último recurso el nombre del .exe sin extensión.
+    /// </summary>
+    private static string ReadDisplayName(string path)
+    {
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(path);
+            if (!string.IsNullOrWhiteSpace(info.FileDescription)) return info.FileDescription.Trim();
+            if (!string.IsNullOrWhiteSpace(info.ProductName)) return info.ProductName.Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Sin acceso a los metadatos: se usa el nombre del archivo
+        }
+        return Path.GetFileNameWithoutExtension(path);
+    }
+
+    private static string? ExePath(uint pid)
     {
         // Acceso mínimo: funciona también con procesos elevados; uno protegido puede negarlo (→ null)
         var handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
@@ -48,9 +78,7 @@ public sealed class ForegroundWatcher : IDisposable
         {
             var buffer = new StringBuilder(1024);
             var size = (uint)buffer.Capacity;
-            return Native.QueryFullProcessImageName(handle, 0, buffer, ref size)
-                ? Path.GetFileName(buffer.ToString())
-                : null;
+            return Native.QueryFullProcessImageName(handle, 0, buffer, ref size) ? buffer.ToString() : null;
         }
         finally
         {

@@ -10,10 +10,10 @@ namespace EqDual.Core;
 /// <summary>Foto del estado de la app, para mostrarlo en la interfaz.</summary>
 /// <param name="Headphone">Audífono conectado, o <c>null</c>.</param>
 /// <param name="UsePreset">Preset de uso aplicado.</param>
-/// <param name="App">Ejecutable que decidió el preset (<c>null</c> si no se sabe o si es manual).</param>
+/// <param name="App">App que decidió el preset (<c>null</c> si no se sabe).</param>
 /// <param name="IsManual">Si el preset está fijado a mano.</param>
 /// <param name="LastApp">Última app relevante en primer plano (no ignorada), para asignarle una regla.</param>
-public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, string? App, bool IsManual, string? LastApp);
+public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp);
 
 /// <summary>
 /// Orquesta los servicios: audífono conectado → salida/micrófono predeterminados y corrección;
@@ -33,9 +33,9 @@ public sealed class AppHost : IDisposable
     private string? _appliedMicId;
     private HeadphoneMatch? _headphone;
     private string _usePreset;
-    private string? _presetApp;
+    private ForegroundApp? _presetApp;
     private string? _manualPreset;
-    private string? _lastApp;
+    private ForegroundApp? _lastApp;
     private FileSystemWatcher? _presetWatcher;
     private Timer? _presetDebounce;
 
@@ -83,10 +83,14 @@ public sealed class AppHost : IDisposable
         }
         // Se escribe la config ya con el preset por defecto: si la ventana activa es una app ignorada
         // (el escritorio, típico tras reiniciar), OnForegroundChanged no escribiría nada
-        lock (_gate) WriteApoConfig();
+        lock (_gate)
+        {
+            if (!_presets.Exists(_usePreset)) _usePreset = PresetLibrary.Flat; // por si el de defecto está mal escrito
+            WriteApoConfig();
+        }
         WatchPresetFiles();
         RefreshDevices();
-        OnForegroundChanged(ForegroundWatcher.CurrentExe());
+        OnForegroundChanged(ForegroundWatcher.CurrentApp());
     }
 
     /// <summary>Fija un preset a mano (<c>null</c> vuelve al modo automático por app).</summary>
@@ -94,43 +98,66 @@ public sealed class AppHost : IDisposable
     {
         lock (_gate)
         {
+            if (preset is not null && !_presets.Exists(preset))
+            {
+                Log.Error($"El preset '{preset}' no existe; se ignora");
+                return;
+            }
             _manualPreset = preset;
             Log.Info(preset is null ? "Preset automático por app" : $"Preset fijado a mano: {preset}");
-            ApplyPreset(preset ?? ResolveFor(_lastApp));
+            ApplyPreset(preset ?? ResolveFor(_lastApp?.Exe));
         }
         RaiseStateChanged();
     }
 
-    /// <summary>Asigna (o quita, con <c>null</c>) una regla de preset para un ejecutable y la guarda.</summary>
-    public void AssignRule(string exe, string? preset)
+    /// <summary>Asigna (o quita, con <c>null</c>) una regla de preset para una app y la guarda.</summary>
+    public void AssignRule(ForegroundApp app, string? preset)
     {
         lock (_gate)
         {
-            if (preset is null) _settings.AppRules.Remove(exe);
-            else _settings.AppRules[exe] = preset;
+            var exe = app.Exe;
+            // Se relee el archivo y se cambia solo la regla: así no se pisan ediciones manuales de settings.json
+            if (!_store.TryLoad(out var onDisk))
+            {
+                Log.Error("settings.json tiene errores: la regla no se guarda para no sobrescribirlo (corrígelo y vuelve a asignarla)");
+                return;
+            }
+            if (preset is null)
+            {
+                onDisk.AppRules.Remove(exe);
+                onDisk.AppNames.Remove(exe);
+            }
+            else
+            {
+                onDisk.AppRules[exe] = preset;
+                onDisk.AppNames[exe] = app.DisplayName; // para mostrar la regla aunque la app no esté abierta
+            }
             Log.Info(preset is null ? $"Regla eliminada: {exe}" : $"Regla: {exe} → {preset}");
             try
             {
-                _store.Save(_settings);
+                _store.Save(onDisk);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Error($"No se pudo guardar settings.json: {ex.Message}");
             }
-            if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp));
+            _settings.AppRules = onDisk.AppRules;
+            _settings.AppNames = onDisk.AppNames;
+            if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
         }
         RaiseStateChanged();
     }
 
-    private void OnForegroundChanged(string? exe)
+    private void OnForegroundChanged(ForegroundApp? app)
     {
+        var exe = app?.Exe;
         lock (_gate)
         {
             // Escritorio, barra de tareas, la propia app...: no cambian nada
             if (exe is not null && _settings.IgnoredProcesses.Contains(exe, StringComparer.OrdinalIgnoreCase)) return;
-            if (exe is not null) _lastApp = exe;
+            if (app is not null) _lastApp = app;
             if (_manualPreset is not null) return;
-            if (!ApplyPreset(ResolveFor(exe), exe)) return;
+            if (!ApplyPreset(ResolveFor(exe), app)) return;
         }
         RaiseStateChanged();
     }
@@ -144,10 +171,10 @@ public sealed class AppHost : IDisposable
     }
 
     /// <summary>Aplica el preset si cambió (o si cambió la app que lo decidió). Devuelve si hubo cambios visibles.</summary>
-    private bool ApplyPreset(string preset, string? app = null)
+    private bool ApplyPreset(string preset, ForegroundApp? app = null)
     {
         var changed = preset != _usePreset || app != _presetApp;
-        if (preset != _usePreset) Log.Info($"Preset de uso: {preset}{(app is null ? "" : $" ({app})")}");
+        if (preset != _usePreset) Log.Info($"Preset de uso: {preset}{(app is null ? "" : $" ({app.DisplayName}, {app.Exe})")}");
         _usePreset = preset;
         _presetApp = app;
         WriteApoConfig();
@@ -162,8 +189,9 @@ public sealed class AppHost : IDisposable
             var content = ApoConfigBuilder.Build(_settings.Headphones, _presets.Load(_usePreset));
             if (AtomicFile.WriteIfChanged(path, content)) Log.Info($"Config de APO actualizada ({_usePreset})");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
+            // Se llama desde temporizadores del sistema: una excepción sin capturar cerraría la app
             Log.Error($"No se pudo escribir la config de APO ({path}): {ex.Message}");
         }
     }
@@ -181,10 +209,11 @@ public sealed class AppHost : IDisposable
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
             };
             // Los editores guardan en varios pasos: se espera a que terminen
-            _presetDebounce = new Timer(_ => { lock (_gate) WriteApoConfig(); });
+            _presetDebounce = new Timer(_ => OnPresetFilesChanged());
             FileSystemEventHandler onChange = (_, _) => _presetDebounce.Change(TimeSpan.FromMilliseconds(400), Timeout.InfiniteTimeSpan);
             _presetWatcher.Changed += onChange;
             _presetWatcher.Created += onChange;
+            _presetWatcher.Deleted += onChange;
             _presetWatcher.Renamed += (s, e) => onChange(s, e);
             _presetWatcher.EnableRaisingEvents = true;
         }
@@ -192,6 +221,23 @@ public sealed class AppHost : IDisposable
         {
             Log.Error($"No se pudo vigilar la carpeta de presets: {ex.Message}");
         }
+    }
+
+    private void OnPresetFilesChanged()
+    {
+        lock (_gate)
+        {
+            if (_presets.Exists(_usePreset))
+            {
+                WriteApoConfig(); // se editó: recalcular la compensación
+                return;
+            }
+            // Se borró o renombró el preset activo: se vuelve a resolver (y un preset manual que ya no existe se suelta)
+            Log.Info($"El preset activo '{_usePreset}' ya no existe");
+            _manualPreset = null;
+            ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
+        }
+        RaiseStateChanged();
     }
 
     private void RefreshDevices()

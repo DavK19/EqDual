@@ -43,6 +43,8 @@ public sealed class PresetLibrary(string useDirectory)
             """,
     };
 
+    private readonly HashSet<string> _reported = [];
+
     public string Directory { get; } = useDirectory;
 
     /// <summary>Crea los presets por defecto que falten (nunca sobrescribe los existentes).</summary>
@@ -76,8 +78,11 @@ public sealed class PresetLibrary(string useDirectory)
     {
         var path = PathOf(name);
         if (!File.Exists(path)) return new UsePreset(name, 0);
-        var peak = ParametricPreset.Parse(File.ReadAllText(path)).PeakGainDb();
-        return new UsePreset(name, PreampCompensation(peak));
+        var preset = ParametricPreset.Parse(File.ReadAllText(path));
+        // Se relee en cada cambio de app: cada línea problemática se registra una sola vez
+        foreach (var line in preset.Unparsed.Where(l => _reported.Add($"{name}|{l}")))
+            Log.Error($"Preset '{name}': línea no reconocida, no cuenta para la compensación de preamp: {line}");
+        return new UsePreset(name, PreampCompensation(preset.PeakGainDb()));
     }
 
     /// <summary>Compensación para un pico dado: negativa y redondeada hacia abajo a 0.1 dB, o 0.</summary>

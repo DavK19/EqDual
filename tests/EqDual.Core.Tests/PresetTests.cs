@@ -16,6 +16,10 @@ public class PresetTests
     [InlineData("solo recortes: no hace falta compensar",
         "Filter: ON LSC Fc 120 Hz Gain -4.0 dB Q 0.71\nFilter: ON PK Fc 3000 Hz Gain -2.0 dB Q 1.0", 0.0)]
     [InlineData("preset vacío (Plano)", "# sin filtros", 0.0)]
+    [InlineData("signo + explícito", "Preamp: +1.0 dB\nFilter: ON PK Fc 1000 Hz Gain +5.0 dB Q 1.0", -6.0)]
+    [InlineData("shelf con pendiente al estilo APO (LS 12dB)", "Filter: ON LS 12dB Fc 100 Hz Gain 4.0 dB", -4.0)]
+    [InlineData("una línea con error de tipeo se ignora sin romper nada",
+        "Filter: ON PK Fc 2500 Hz Gain 3..0 dB Q 1\nFilter: ON PK Fc 1000 Hz Gain 2.0 dB Q 1.0", -2.0)]
     public void Compensacion_de_preamp(string caso, string preset, double expected)
     {
         var peak = ParametricPreset.Parse(preset).PeakGainDb();
