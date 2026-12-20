@@ -48,6 +48,31 @@ public sealed class SettingsStore(string path)
     }
 
     /// <summary>
+    /// Relee el archivo, aplica solo el cambio indicado y lo guarda: así no se pisan ediciones manuales.
+    /// Si el archivo tiene errores no se toca (para no sobrescribir lo que el usuario está editando).
+    /// </summary>
+    /// <returns>La configuración guardada, o <c>null</c> si no se pudo.</returns>
+    public AppSettings? TryUpdate(Action<AppSettings> change)
+    {
+        if (!TryLoad(out var onDisk))
+        {
+            Log.Error("settings.json tiene errores: el cambio no se guarda para no sobrescribirlo");
+            return null;
+        }
+        change(onDisk);
+        try
+        {
+            Save(onDisk);
+            return onDisk;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo guardar settings.json: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Un JSON válido editado a mano puede traer listas en null o perfiles incompletos:
     /// se corrigen aquí para que el resto de la app no tenga que comprobarlo.
     /// </summary>
@@ -66,6 +91,14 @@ public sealed class SettingsStore(string path)
         // Las reglas se comparan sin distinguir mayúsculas (CS2.exe == cs2.exe); el JSON no conserva el comparador
         s.AppRules = IgnoreCase(s.AppRules);
         s.AppNames = IgnoreCase(s.AppNames);
+        s.ChatProcesses = (s.ChatProcesses ?? defaults.ChatProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        s.ChatMixValue = Math.Clamp(s.ChatMixValue, -100, 100);
+        s.ChatMixStep = s.ChatMixStep is >= 1 and <= 50 ? s.ChatMixStep : defaults.ChatMixStep;
+        var hotkeys = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (action, combos) in s.Hotkeys ?? defaults.Hotkeys)
+            if (!string.IsNullOrWhiteSpace(action))
+                hotkeys[action] = (combos ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+        s.Hotkeys = hotkeys;
         if (string.IsNullOrWhiteSpace(s.DefaultUsePreset)) s.DefaultUsePreset = defaults.DefaultUsePreset;
         if (string.IsNullOrWhiteSpace(s.ApoEqDualDirectory)) s.ApoEqDualDirectory = defaults.ApoEqDualDirectory;
         return s;

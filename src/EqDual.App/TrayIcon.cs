@@ -1,5 +1,8 @@
+using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using EqDual.Core;
 using H.NotifyIcon;
 
@@ -18,10 +21,17 @@ internal sealed class TrayIcon : IDisposable
     private readonly MenuItem _estadoPreset;
     private readonly MenuItem _presetMenu;
     private readonly MenuItem _asignarMenu;
+    private readonly MenuItem _chatMixLabel;
+    private readonly Slider _chatMixSlider;
+    private readonly MessageWindow _messages;
+    private readonly DispatcherTimer _hoverTimer;
+    private bool _updatingSlider;
+    private int _wheelRemainder;
 
-    public TrayIcon(AppHost host, Action openSettings, Action openLog, Action openPresets, Action exit)
+    public TrayIcon(AppHost host, MessageWindow messages, Action openSettings, Action openLog, Action openPresets, Action exit)
     {
         _host = host;
+        _messages = messages;
         _estadoAudifono = new MenuItem { IsEnabled = false };
         _estadoPreset = new MenuItem { IsEnabled = false };
         _presetMenu = new MenuItem { Header = "Preset" };
@@ -30,9 +40,37 @@ internal sealed class TrayIcon : IDisposable
         var autostart = new MenuItem { Header = "Iniciar con Windows", IsCheckable = true };
         autostart.Click += (_, _) => Autostart.Set(autostart.IsChecked);
 
+        // ChatMix: slider dentro del menú (también responde a la rueda del mouse)
+        _chatMixLabel = new MenuItem { IsEnabled = false };
+        _chatMixSlider = new Slider
+        {
+            Minimum = -100, Maximum = 100, TickFrequency = 10, IsSnapToTickEnabled = true,
+            Width = 180, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        _chatMixSlider.ValueChanged += (_, e) =>
+        {
+            if (!_updatingSlider) _host.SetChatMix((int)e.NewValue);
+        };
+        _chatMixSlider.MouseWheel += (_, e) =>
+        {
+            _host.NudgeChatMix(e.Delta > 0 ? 1 : -1); // rueda arriba = más juego
+            e.Handled = true;
+        };
+        var sliderRow = new DockPanel();
+        sliderRow.Children.Add(Label("Chat", Dock.Left));
+        sliderRow.Children.Add(Label("Juego", Dock.Right));
+        sliderRow.Children.Add(_chatMixSlider);
+        var chatMixRow = new MenuItem { Header = sliderRow, StaysOpenOnClick = true };
+        var centrar = Item("Centrar ChatMix", () => _host.SetChatMix(0));
+        centrar.StaysOpenOnClick = true;
+
         var menu = new ContextMenu();
         menu.Items.Add(_estadoAudifono);
         menu.Items.Add(_estadoPreset);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(_chatMixLabel);
+        menu.Items.Add(chatMixRow);
+        menu.Items.Add(centrar);
         menu.Items.Add(new Separator());
         menu.Items.Add(_presetMenu);
         menu.Items.Add(_asignarMenu);
@@ -72,16 +110,65 @@ internal sealed class TrayIcon : IDisposable
             ToolTipText = "EqDual",
         };
         _icon.ForceCreate(enablesEfficiencyMode: false);
+
+        // Rueda sobre el icono: Raw Input solo mientras el puntero está encima (fuera de ahí, cero eventos)
+        _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _hoverTimer.Tick += (_, _) =>
+        {
+            if (IsCursorOverIcon()) return;
+            _hoverTimer.Stop();
+            _messages.SetRawInput(false);
+            _wheelRemainder = 0;
+        };
+        _icon.TrayMouseMove += (_, _) =>
+        {
+            if (_hoverTimer.IsEnabled) return;
+            _messages.SetRawInput(true);
+            _hoverTimer.Start();
+        };
+        _messages.MouseWheel += OnWheelOverIcon;
     }
+
+    private void OnWheelOverIcon(int delta)
+    {
+        if (!IsCursorOverIcon()) return;
+        // Ruedas de alta resolución mandan fracciones de 120: se acumulan hasta completar un paso
+        _wheelRemainder += delta;
+        var steps = _wheelRemainder / 120;
+        if (steps == 0) return;
+        _wheelRemainder -= steps * 120;
+        _host.NudgeChatMix(steps);
+    }
+
+    private bool IsCursorOverIcon()
+    {
+        var id = new NotifyIconIdentifier { Size = (uint)Marshal.SizeOf<NotifyIconIdentifier>(), Guid = _icon.Id };
+        return Shell_NotifyIconGetRect(ref id, out var r) == 0
+            && GetCursorPos(out var p)
+            && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+    }
+
+    /// <summary>"Juego +30 (chat al 70 %)" / "equilibrado" / "Chat +30 (juego al 70 %)".</summary>
+    private static string ChatMixText(int v) => v switch
+    {
+        0 => "equilibrado",
+        > 0 => $"Juego +{v} (chat al {100 - v} %)",
+        _ => $"Chat +{-v} (juego al {100 + v} %)",
+    };
 
     public void Update(AppState s)
     {
         var audifono = s.Headphone is null ? "Sin audífono conectado" : $"Audífono: {s.Headphone.Profile.Name}";
         var origen = s.IsManual ? "fijado a mano" : s.App?.DisplayName;
         var preset = $"Preset: {s.UsePreset}{(origen is null ? "" : $" ({origen})")}";
+        var chatMix = $"ChatMix: {ChatMixText(s.ChatMix)}";
         _estadoAudifono.Header = audifono;
         _estadoPreset.Header = preset;
-        _icon.ToolTipText = $"EqDual\n{audifono}\n{preset}";
+        _chatMixLabel.Header = chatMix;
+        _updatingSlider = true;
+        _chatMixSlider.Value = s.ChatMix;
+        _updatingSlider = false;
+        _icon.ToolTipText = $"EqDual\n{audifono}\n{preset}\n{chatMix}";
         _iconSource.Background = s.Headphone is null ? Inactivo : Activo;
     }
 
@@ -116,7 +203,39 @@ internal sealed class TrayIcon : IDisposable
         _asignarMenu.Items.Add(quitar);
     }
 
-    public void Dispose() => _icon.Dispose();
+    public void Dispose()
+    {
+        _hoverTimer.Stop();
+        _icon.Dispose();
+    }
+
+    private static TextBlock Label(string text, Dock dock)
+    {
+        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(label, dock);
+        return label;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotifyIconIdentifier
+    {
+        public uint Size;
+        public IntPtr Hwnd;
+        public uint Id;
+        public Guid Guid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point { public int X, Y; }
+
+    [DllImport("shell32.dll")]
+    private static extern int Shell_NotifyIconGetRect(ref NotifyIconIdentifier id, out Rect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Point point);
 
     private static MenuItem Item(string header, Action action)
     {

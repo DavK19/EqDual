@@ -126,8 +126,13 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Cerrada como `v0.2.0` (2026-12-19).
 
 ### Fase 3 — ChatMix · `v0.3.0`
-- [ ] `ChatMixService` (volumen por proceso).
-- [ ] Slider en la ventana y en el menú de bandeja, más atajos globales.
+- [x] `ChatMixService` (volumen por proceso; respeta el nivel propio de cada app en el mezclador y lo restaura al cerrar).
+- [x] Slider en el menú de la bandeja (con rueda), rueda sobre el icono (Raw Input solo mientras el puntero
+      está encima) y atajos globales configurables (`RegisterHotKey`, sin hooks).
+- [x] Perilla del teclado (Yunzii AL80): Ctrl+girar = ChatMix, Ctrl+pulsar = centrar; sin Ctrl sigue
+      siendo el volumen. Verificado con el usuario (2026-12-19).
+- [ ] Indicador en pantalla (OSD) al cambiar el ChatMix dentro de un juego → Fase 4.
+- [ ] Idea: leer la rueda física de ChatMix de los Nova 5 (protocolo USB/HID, sin Sonar) → investigar.
 
 ### Fase 4 — Interfaz y pulido · `v0.4.0`
 - [ ] Ventana principal: estado, lista de perfiles (agregar regla eligiendo de las apps abiertas), slider.

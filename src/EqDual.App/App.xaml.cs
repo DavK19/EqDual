@@ -11,6 +11,7 @@ public partial class App : Application
     private Mutex? _singleInstance;
     private AppHost? _host;
     private TrayIcon? _tray;
+    private MessageWindow? _messages;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -40,7 +41,9 @@ public partial class App : Application
             var host = new AppHost(settings, store);
             _host = host;
 
-            var tray = new TrayIcon(host,
+            var messages = new MessageWindow();
+            _messages = messages;
+            var tray = new TrayIcon(host, messages,
                 openSettings: () => OpenInShell(store.FilePath),
                 openLog: () => OpenInShell(Log.FilePath),
                 openPresets: () => OpenInShell(host.UsePresetsDirectory),
@@ -50,6 +53,7 @@ public partial class App : Application
             host.StateChanged += state => Dispatcher.BeginInvoke(() => tray.Update(state));
             host.Start();
             tray.Update(host.State);
+            RegisterHotkeys(messages, host, settings);
         }
         catch (Exception ex)
         {
@@ -65,9 +69,29 @@ public partial class App : Application
     {
         _host?.Dispose();
         _tray?.Dispose();
+        _messages?.Dispose();
         _singleInstance?.Dispose();
         Log.Info("EqDual cerrado");
         base.OnExit(e);
+    }
+
+    private static void RegisterHotkeys(MessageWindow messages, AppHost host, AppSettings settings)
+    {
+        var actions = new Dictionary<string, Action>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ChatMixGame"] = () => host.NudgeChatMix(1),
+            ["ChatMixChat"] = () => host.NudgeChatMix(-1),
+            ["ChatMixCenter"] = () => host.SetChatMix(0),
+        };
+        foreach (var (action, combos) in settings.Hotkeys)
+        {
+            if (!actions.TryGetValue(action, out var run))
+            {
+                Log.Error($"Acción de atajo desconocida en settings.json: '{action}'");
+                continue;
+            }
+            foreach (var combo in combos) messages.RegisterHotkey(combo, run);
+        }
     }
 
     private static void OpenInShell(string path)

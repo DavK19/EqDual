@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 using EqDual.Core.Util;
 
 namespace EqDual.Core.Foreground;
@@ -71,13 +70,13 @@ public sealed class ForegroundWatcher : IDisposable
         var hwnd = Native.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return null;
         Native.GetWindowThreadProcessId(hwnd, out var pid);
-        if (pid == 0 || ExePath(pid) is not { } path) return null;
+        if (pid == 0 || ProcessInfo.ExePath(pid) is not { } path) return null;
 
         // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
         // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
         if (IsStoreHost(Path.GetFileName(path))
             && StoreAppPid(hwnd, pid) is { } appPid
-            && ExePath(appPid) is { } appPath)
+            && ProcessInfo.ExePath(appPid) is { } appPath)
         {
             path = appPath;
         }
@@ -119,23 +118,6 @@ public sealed class ForegroundWatcher : IDisposable
         return Path.GetFileNameWithoutExtension(path);
     }
 
-    private static string? ExePath(uint pid)
-    {
-        // Acceso mínimo: funciona también con procesos elevados; uno protegido puede negarlo (→ null)
-        var handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
-        if (handle == IntPtr.Zero) return null;
-        try
-        {
-            var buffer = new StringBuilder(1024);
-            var size = (uint)buffer.Capacity;
-            return Native.QueryFullProcessImageName(handle, 0, buffer, ref size) ? buffer.ToString() : null;
-        }
-        finally
-        {
-            Native.CloseHandle(handle);
-        }
-    }
-
     public void Dispose()
     {
         if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook);
@@ -147,7 +129,6 @@ public sealed class ForegroundWatcher : IDisposable
         public const uint EventSystemForeground = 0x0003;
         public const uint WinEventOutOfContext = 0x0000;
         public const uint WinEventSkipOwnProcess = 0x0002;
-        public const uint ProcessQueryLimitedInformation = 0x1000;
 
         public delegate void WinEventDelegate(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
 
@@ -168,13 +149,5 @@ public sealed class ForegroundWatcher : IDisposable
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern IntPtr OpenProcess(uint access, bool inheritHandle, uint processId);
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder exeName, ref uint size);
-
-        [DllImport("kernel32.dll")]
-        public static extern bool CloseHandle(IntPtr handle);
     }
 }

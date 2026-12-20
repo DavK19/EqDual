@@ -1,5 +1,6 @@
 using EqDual.Core.Apo;
 using EqDual.Core.Audio;
+using EqDual.Core.ChatMix;
 using EqDual.Core.Foreground;
 using EqDual.Core.Presets;
 using EqDual.Core.Settings;
@@ -13,7 +14,8 @@ namespace EqDual.Core;
 /// <param name="App">App que decidió el preset (<c>null</c> si no se sabe).</param>
 /// <param name="IsManual">Si el preset está fijado a mano.</param>
 /// <param name="LastApp">Última app relevante en primer plano (no ignorada), para asignarle una regla.</param>
-public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp);
+/// <param name="ChatMix">Valor del ChatMix (-100 todo chat … +100 todo juego).</param>
+public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp, int ChatMix);
 
 /// <summary>
 /// Orquesta los servicios: audífono conectado → salida/micrófono predeterminados y corrección;
@@ -27,6 +29,8 @@ public sealed class AppHost : IDisposable
     private readonly PresetLibrary _presets;
     private readonly DeviceService _devices = new();
     private readonly ForegroundWatcher _foreground;
+    private readonly ChatMixService _chatMix;
+    private readonly Timer _chatMixSave;
 
     private string? _lastHeadphone;
     private string? _appliedOutputId;
@@ -49,9 +53,12 @@ public sealed class AppHost : IDisposable
         _store = store;
         _presets = new PresetLibrary(Path.Combine(settings.ApoEqDualDirectory, "use"));
         _usePreset = settings.DefaultUsePreset;
-        _devices.DevicesChanged += RefreshDevices;
+        _devices.DevicesChanged += OnDevicesChanged;
         _foreground = new ForegroundWatcher();
         _foreground.ForegroundChanged += OnForegroundChanged;
+        _chatMix = new ChatMixService(settings.ChatProcesses, settings.ChatMixValue);
+        // El valor se guarda un rato después del último cambio (girar la perilla genera muchos pasos seguidos)
+        _chatMixSave = new Timer(_ => SaveChatMix());
     }
 
     public AppState State
@@ -90,7 +97,32 @@ public sealed class AppHost : IDisposable
         }
         WatchPresetFiles();
         RefreshDevices();
+        _chatMix.Refresh();
         OnForegroundChanged(ForegroundWatcher.CurrentApp());
+    }
+
+    /// <summary>Fija el ChatMix (-100 … +100).</summary>
+    public void SetChatMix(int value)
+    {
+        _chatMix.Set(value);
+        _chatMixSave.Change(TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
+        RaiseStateChanged();
+    }
+
+    /// <summary>Mueve el ChatMix un paso: positivo hacia el juego, negativo hacia el chat.</summary>
+    public void NudgeChatMix(int steps) => SetChatMix(_chatMix.Value + steps * _settings.ChatMixStep);
+
+    private void SaveChatMix()
+    {
+        try
+        {
+            var value = _chatMix.Value;
+            if (_store.TryUpdate(s => s.ChatMixValue = value) is not null) _settings.ChatMixValue = value;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"No se pudo guardar el ChatMix: {ex.Message}");
+        }
     }
 
     /// <summary>Fija un preset a mano (<c>null</c> vuelve al modo automático por app).</summary>
@@ -116,33 +148,23 @@ public sealed class AppHost : IDisposable
         lock (_gate)
         {
             var exe = app.Exe;
-            // Se relee el archivo y se cambia solo la regla: así no se pisan ediciones manuales de settings.json
-            if (!_store.TryLoad(out var onDisk))
+            var saved = _store.TryUpdate(onDisk =>
             {
-                Log.Error("settings.json tiene errores: la regla no se guarda para no sobrescribirlo (corrígelo y vuelve a asignarla)");
-                return;
-            }
-            if (preset is null)
-            {
-                onDisk.AppRules.Remove(exe);
-                onDisk.AppNames.Remove(exe);
-            }
-            else
-            {
-                onDisk.AppRules[exe] = preset;
-                onDisk.AppNames[exe] = app.DisplayName; // para mostrar la regla aunque la app no esté abierta
-            }
+                if (preset is null)
+                {
+                    onDisk.AppRules.Remove(exe);
+                    onDisk.AppNames.Remove(exe);
+                }
+                else
+                {
+                    onDisk.AppRules[exe] = preset;
+                    onDisk.AppNames[exe] = app.DisplayName; // para mostrar la regla aunque la app no esté abierta
+                }
+            });
+            if (saved is null) return;
             Log.Info(preset is null ? $"Regla eliminada: {exe}" : $"Regla: {exe} → {preset}");
-            try
-            {
-                _store.Save(onDisk);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Log.Error($"No se pudo guardar settings.json: {ex.Message}");
-            }
-            _settings.AppRules = onDisk.AppRules;
-            _settings.AppNames = onDisk.AppNames;
+            _settings.AppRules = saved.AppRules;
+            _settings.AppNames = saved.AppNames;
             if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
         }
         RaiseStateChanged();
@@ -250,6 +272,12 @@ public sealed class AppHost : IDisposable
         RaiseStateChanged();
     }
 
+    private void OnDevicesChanged()
+    {
+        RefreshDevices();
+        _chatMix.Refresh(); // las apps pueden haber pasado a sonar por otra salida
+    }
+
     private void RefreshDevices()
     {
         lock (_gate)
@@ -294,7 +322,7 @@ public sealed class AppHost : IDisposable
         RaiseStateChanged();
     }
 
-    private AppState Snapshot() => new(_headphone, _usePreset, _presetApp, _manualPreset is not null, _lastApp);
+    private AppState Snapshot() => new(_headphone, _usePreset, _presetApp, _manualPreset is not null, _lastApp, _chatMix.Value);
 
     private void RaiseStateChanged()
     {
@@ -305,6 +333,11 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        // Las apps vuelven a su volumen normal y se guarda el último valor
+        _chatMixSave.Dispose();
+        SaveChatMix();
+        _chatMix.Restore();
+        _chatMix.Dispose();
         _presetWatcher?.Dispose();
         _presetDebounce?.Dispose();
         _foreground.Dispose();

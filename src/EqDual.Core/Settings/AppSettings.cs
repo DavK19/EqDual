@@ -44,6 +44,29 @@ public sealed class AppSettings
         "SearchApp.exe", "LockApp.exe", "ShellHost.exe", "EqDual.exe",
     ];
 
+    /// <summary>Procesos del lado "chat" del ChatMix; todo lo demás es el lado "juego".</summary>
+    public List<string> ChatProcesses { get; set; } = ["Discord.exe"];
+
+    /// <summary>Valor del ChatMix (-100 = todo chat, 0 = equilibrado, +100 = todo juego); se recuerda entre reinicios.</summary>
+    public int ChatMixValue { get; set; }
+
+    /// <summary>Cuánto se mueve el ChatMix con cada paso de la rueda, la perilla o un atajo.</summary>
+    public int ChatMixStep { get; set; } = 10;
+
+    /// <summary>
+    /// Atajos globales por acción. Formato: modificadores (Ctrl, Alt, Shift, Win) + tecla, por ejemplo
+    /// <c>Ctrl+Alt+PageUp</c>. Con <c>Ctrl+VolumeUp</c> la perilla de volumen del teclado, con Ctrl pulsado,
+    /// controla el ChatMix (sin Ctrl sigue siendo el volumen normal).
+    /// </summary>
+    public Dictionary<string, List<string>> Hotkeys { get; set; } = DefaultHotkeys();
+
+    public static Dictionary<string, List<string>> DefaultHotkeys() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ChatMixGame"] = ["Ctrl+Alt+PageUp", "Ctrl+VolumeUp"],
+        ["ChatMixChat"] = ["Ctrl+Alt+PageDown", "Ctrl+VolumeDown"],
+        ["ChatMixCenter"] = ["Ctrl+Alt+Home", "Ctrl+VolumeMute"],
+    };
+
     /// <summary>Carpeta que gestiona la app dentro de la configuración de Equalizer APO.</summary>
     public string ApoEqDualDirectory { get; set; } = @"C:\Program Files\EqualizerAPO\config\eqdual";
 }
