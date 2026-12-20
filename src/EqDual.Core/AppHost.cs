@@ -127,7 +127,7 @@ public sealed class AppHost : IDisposable
         var defaultPreset = _presets.Exists(o.DefaultUsePreset) ? o.DefaultUsePreset : PresetLibrary.Flat;
         lock (_gate)
         {
-            saved = _store.TryUpdate(s =>
+            _store.TryUpdate(s =>
             {
                 s.DefaultUsePreset = defaultPreset;
                 s.KeepLastWhenNoRule = o.KeepLastWhenNoRule;
@@ -135,8 +135,14 @@ public sealed class AppHost : IDisposable
                 s.ChatProcesses = chat;
                 s.ChatMixStep = step;
                 s.ShowChatMixOsd = o.ShowChatMixOsd;
-            }) is not null;
+            }, out saved);
             switchTurnedOn = o.SwitchDefaultDevices && !_settings.SwitchDefaultDevices;
+            if (switchTurnedOn)
+            {
+                // Se olvida lo aplicado antes: mientras estuvo apagado, el usuario pudo elegir otra salida
+                _appliedOutputId = null;
+                _appliedMicId = null;
+            }
             // Aunque no se pudiera escribir el archivo, valen durante esta sesión
             var chatChanged = !chat.SequenceEqual(_settings.ChatProcesses, StringComparer.OrdinalIgnoreCase);
             _settings.DefaultUsePreset = defaultPreset;
@@ -147,7 +153,7 @@ public sealed class AppHost : IDisposable
             _settings.ShowChatMixOsd = o.ShowChatMixOsd;
             if (chatChanged) _chatMix.SetChatProcesses(chat);
             if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
-            Log.Info(saved ? "Opciones guardadas" : "Opciones aplicadas sin guardar (settings.json tiene errores)");
+            Log.Info(saved ? "Opciones guardadas" : "Opciones aplicadas sin guardar en settings.json");
         }
         // Recién activado: los audífonos ya conectados pasan a ser los predeterminados sin esperar a reconectarlos
         if (switchTurnedOn) RefreshDevices();

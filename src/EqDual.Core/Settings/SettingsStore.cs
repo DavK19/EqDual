@@ -52,8 +52,13 @@ public sealed class SettingsStore(string path)
     /// Si el archivo tiene errores no se toca (para no sobrescribir lo que el usuario está editando).
     /// </summary>
     /// <returns>La configuración con el cambio (aunque no se haya podido escribir), o <c>null</c> si el archivo tiene errores.</returns>
-    public AppSettings? TryUpdate(Action<AppSettings> change)
+    public AppSettings? TryUpdate(Action<AppSettings> change) => TryUpdate(change, out _);
+
+    /// <inheritdoc cref="TryUpdate(Action{AppSettings})"/>
+    /// <param name="written">Si el archivo quedó escrito (falso si no se pudo, aunque se devuelva el cambio).</param>
+    public AppSettings? TryUpdate(Action<AppSettings> change, out bool written)
     {
+        written = false;
         // Varias actualizaciones a la vez (ChatMix desde un timer, reglas desde el menú) se harían
         // leer-cambiar-escribir intercaladas y una pisaría a la otra
         lock (_updateLock)
@@ -67,6 +72,7 @@ public sealed class SettingsStore(string path)
             try
             {
                 Save(onDisk);
+                written = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

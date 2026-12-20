@@ -205,6 +205,6 @@ public partial class MainWindow : Window
         LoadOptions();
         SavedText.Text = saved
             ? $"Guardado a las {DateTime.Now:HH:mm:ss}"
-            : "settings.json tiene errores: se aplicó solo hasta cerrar EqDual (revisa el registro)";
+            : "No se pudo guardar settings.json: los cambios valen hasta cerrar EqDual (detalles en el registro)";
     }
 }
