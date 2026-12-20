@@ -26,6 +26,8 @@ public sealed class ChatMixService : IDisposable
         public float Base { get; set; } = 1f;
         public float LastSet { get; set; } = -1f;
         public float LastFactor { get; set; } = -1f; // desconocido (archivos sin el campo)
+        /// <summary>EqDual la dejó en su nivel base al cerrar (lo que tenga después lo eligió el usuario).</summary>
+        public bool Restored { get; set; }
     }
 
     private readonly HashSet<string> _chatProcesses;
@@ -37,7 +39,8 @@ public sealed class ChatMixService : IDisposable
     private readonly List<(MMDevice Device, AudioSessionManager Manager)> _devices = [];
     private readonly Dictionary<string, AppVolume> _apps;             // por ejecutable, en disco
     private readonly Dictionary<string, AppVolume> _sessions = [];    // por sesión, en memoria
-    private Dictionary<string, (float LastSet, float LastFactor)> _appsBeforePass = [];
+    private Dictionary<string, (float LastSet, bool Restored)> _appsBeforePass = [];
+    private bool _restoring;
     private bool _stateDirty;
     private bool _restored; // tras restaurar al cerrar, nada vuelve a atenuar
     private volatile bool _sessionsChanged;
@@ -157,7 +160,7 @@ public sealed class ChatMixService : IDisposable
         _sessionsChanged = false;
         // Las sesiones nuevas de una app se comparan con lo que EqDual había dejado antes de esta pasada
         // (si no, tras ajustar una, las demás de la misma app parecerían cambiadas por el usuario)
-        _appsBeforePass = _apps.ToDictionary(kv => kv.Key, kv => (kv.Value.LastSet, kv.Value.LastFactor),
+        _appsBeforePass = _apps.ToDictionary(kv => kv.Key, kv => (kv.Value.LastSet, kv.Value.Restored),
             StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>();
         var allRead = true;
@@ -211,12 +214,11 @@ public sealed class ChatMixService : IDisposable
         var userChanged = false;
         if (!_sessions.TryGetValue(id, out var tracked))
         {
-            var (lastSet, lastFactor) = _appsBeforePass.TryGetValue(key, out var b) ? b : (-1f, -1f);
-            // Si no coincide con lo último que puso EqDual, solo es fiable si entonces regía factor 1
-            // (EqDual restauró al cerrar y el usuario la cambió después); si no, podría venir de otra
+            var (lastSet, restored) = _appsBeforePass.TryGetValue(key, out var b) ? b : (-1f, false);
+            // Si no coincide con lo último que puso EqDual, solo es fiable si EqDual la había restaurado al
+            // cerrar (el usuario la cambió después, sin ChatMix de por medio); si no, podría venir de otra
             // sesión de la misma app con otro nivel, y se mantiene la base conocida
-            if (Math.Abs(lastFactor - 1f) > 0.001f) lastFactor = -1f;
-            var (newBase, _) = ChatMixCurve.Resolve(app?.Base, lastSet, lastFactor, current, 1f);
+            var (newBase, _) = ChatMixCurve.Resolve(app?.Base, lastSet, restored ? 1f : -1f, current, 1f);
             tracked = new AppVolume { Base = newBase };
             _sessions[id] = tracked;
             userChanged = app is null || Math.Abs(newBase - app.Base) > 0.0001f;
@@ -237,10 +239,12 @@ public sealed class ChatMixService : IDisposable
         // cuando el usuario lo cambió (con varias sesiones, la última enumerada no debe pisar a la que cambió)
         app ??= _apps[key] = new AppVolume { Base = tracked.Base };
         if (userChanged) app.Base = tracked.Base;
-        if (userChanged || Math.Abs(app.LastSet - target) > 0.0001f || Math.Abs(app.LastFactor - factor) > 0.0001f)
+        if (userChanged || Math.Abs(app.LastSet - target) > 0.0001f || Math.Abs(app.LastFactor - factor) > 0.0001f
+            || app.Restored != _restoring)
         {
             app.LastSet = target;
             app.LastFactor = factor;
+            app.Restored = _restoring;
             _stateDirty = true;
         }
     }
@@ -248,6 +252,7 @@ public sealed class ChatMixService : IDisposable
     private void Restore()
     {
         _sessionsChanged = true;
+        _restoring = true;
         ApplyAll((1f, 1f)); // factor 1 explícito: todas las apps vuelven a su nivel base
         _restored = true;
         SaveState();
