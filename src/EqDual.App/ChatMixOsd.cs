@@ -16,10 +16,20 @@ namespace EqDual.App;
 /// </summary>
 internal sealed class ChatMixOsd : Window
 {
-    private readonly TextBlock _text;
+    private const double HalfWidth = 150; // mitad de la barra (300 px)
+
+    private readonly TextBlock _value;
+    private readonly TextBlock _chatPct;
+    private readonly TextBlock _gamePct;
     private readonly Border _gameBar;
     private readonly Border _chatBar;
     private readonly DispatcherTimer _hideTimer;
+
+    private static readonly Brush GameBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x4A)));
+    private static readonly Brush ChatBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x5B, 0x9B, 0xFF)));
+    private static readonly Brush Track = Freeze(new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush Text = Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0xEA, 0xED)));
+    private static readonly Brush Dim = Freeze(new SolidColorBrush(Color.FromRgb(0x9A, 0xA3, 0xAE)));
 
     public ChatMixOsd()
     {
@@ -33,50 +43,56 @@ internal sealed class ChatMixOsd : Window
         IsHitTestVisible = false;
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         // Fuera de la pantalla hasta colocarlo (evita un parpadeo en la esquina al mostrarlo la primera vez)
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = -10000;
         Top = -10000;
 
-        _text = new TextBlock
-        {
-            Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8),
-        };
-        // Barra de dos lados: la mitad izquierda se llena hacia el chat y la derecha hacia el juego
-        _chatBar = new Border { Background = Accent, HorizontalAlignment = HorizontalAlignment.Right, CornerRadius = new CornerRadius(3, 0, 0, 3) };
-        _gameBar = new Border { Background = Accent, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(0, 3, 3, 0) };
-        var bar = new Grid { Width = 220, Height = 6 };
-        bar.ColumnDefinitions.Add(new ColumnDefinition());
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition());
-        bar.Children.Add(new Border { Background = Track, CornerRadius = new CornerRadius(3), Margin = new Thickness(0) });
-        Grid.SetColumnSpan(bar.Children[0], 3);
-        bar.Children.Add(_chatBar);
-        var center = new Border { Background = Brushes.White };
-        Grid.SetColumn(center, 1);
-        bar.Children.Add(center);
-        Grid.SetColumn(_gameBar, 2);
-        bar.Children.Add(_gameBar);
+        // Cabecera: "ChatMix" y el valor
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        _value = new TextBlock { Foreground = Text, FontSize = 15, FontWeight = FontWeights.Bold };
+        DockPanel.SetDock(_value, Dock.Right);
+        header.Children.Add(_value);
+        header.Children.Add(new TextBlock { Text = "ChatMix", Foreground = Dim, FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
 
-        var labels = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var chat = new TextBlock { Text = "Chat", Foreground = Dim, FontSize = 11 };
-        var game = new TextBlock { Text = "Juego", Foreground = Dim, FontSize = 11 };
-        DockPanel.SetDock(chat, Dock.Left);
-        DockPanel.SetDock(game, Dock.Right);
-        labels.Children.Add(chat);
-        labels.Children.Add(game);
+        // Barra de dos lados con marca central: se llena hacia el chat (azul) o hacia el juego (naranja)
+        _chatBar = new Border { Background = ChatBrush, Height = 8, HorizontalAlignment = HorizontalAlignment.Right, CornerRadius = new CornerRadius(4, 0, 0, 4) };
+        _gameBar = new Border { Background = GameBrush, Height = 8, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(0, 4, 4, 0) };
+        var bar = new Grid { Width = HalfWidth * 2, Height = 14 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        var track = new Border { Background = Track, Height = 8, CornerRadius = new CornerRadius(4) };
+        Grid.SetColumnSpan(track, 2);
+        bar.Children.Add(track);
+        bar.Children.Add(_chatBar);
+        Grid.SetColumn(_gameBar, 1);
+        bar.Children.Add(_gameBar);
+        var center = new Border { Background = Text, Width = 2, Height = 14, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Center };
+        Grid.SetColumnSpan(center, 2);
+        bar.Children.Add(center);
+
+        // Volumen de cada lado
+        var labels = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        _chatPct = new TextBlock { Foreground = Freeze(new SolidColorBrush(Color.FromRgb(0x8D, 0xB8, 0xFF))), FontSize = 12 };
+        _gamePct = new TextBlock { Foreground = Freeze(new SolidColorBrush(Color.FromRgb(0xF5, 0xB5, 0x7A))), FontSize = 12 };
+        DockPanel.SetDock(_chatPct, Dock.Left);
+        DockPanel.SetDock(_gamePct, Dock.Right);
+        labels.Children.Add(_chatPct);
+        labels.Children.Add(_gamePct);
         labels.Children.Add(new FrameworkElement());
 
         var panel = new StackPanel();
-        panel.Children.Add(_text);
+        panel.Children.Add(header);
         panel.Children.Add(bar);
         panel.Children.Add(labels);
         Content = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x20, 0x20, 0x20)),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(20, 14, 20, 12),
+            Background = Freeze(new SolidColorBrush(Color.FromArgb(0xEB, 0x10, 0x12, 0x16))),
+            BorderBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF))),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(20, 16, 20, 14),
             Child = panel,
         };
 
@@ -99,20 +115,26 @@ internal sealed class ChatMixOsd : Window
         };
     }
 
-    private static readonly Brush Accent = Freeze(new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x5B)));
-    private static readonly Brush Track = Freeze(new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)));
-    private static readonly Brush Dim = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)));
-
     public void ShowValue(int value)
     {
-        _text.Text = $"ChatMix: {TrayIcon.ChatMixText(value)}";
-        _chatBar.Width = value < 0 ? 109 * -value / 100.0 : 0;
-        _gameBar.Width = value > 0 ? 109 * value / 100.0 : 0;
+        _value.Text = value switch
+        {
+            0 => "Centrado",
+            > 0 => $"Juego +{value}",
+            _ => $"Chat +{-value}",
+        };
+        var (game, chat) = EqDual.Core.ChatMix.ChatMixCurve.Factors(value);
+        _chatPct.Text = $"Chat {Math.Round(chat * 100)} %";
+        _gamePct.Text = $"Juego {Math.Round(game * 100)} %";
+        _chatBar.Width = value < 0 ? HalfWidth * -value / 100.0 : 0;
+        _gameBar.Width = value > 0 ? HalfWidth * value / 100.0 : 0;
 
-        BeginAnimation(OpacityProperty, null);
-        Opacity = 1;
+        var wasVisible = IsVisible && Opacity > 0.99;
         if (!IsVisible) Show();
         PlaceOnActiveMonitor();
+        // Solo un fundido breve al aparecer (está sobre el juego): sin desplazamientos que redibujen más
+        BeginAnimation(OpacityProperty, wasVisible ? null : new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
+        if (wasVisible) Opacity = 1;
         _hideTimer.Stop();
         _hideTimer.Start();
     }
@@ -133,7 +155,7 @@ internal sealed class ChatMixOsd : Window
         SetWindowPos(hwnd, HwndTopmost, x, y, 0, 0, SwpNoSize | SwpNoActivate);
     }
 
-    private static Brush Freeze(Brush b)
+    private static T Freeze<T>(T b) where T : Freezable
     {
         b.Freeze();
         return b;
