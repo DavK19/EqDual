@@ -95,7 +95,12 @@ public partial class App : Application
                 openSettings: () => OpenInShell(store.FilePath),
                 openLog: () => OpenInShell(Log.FilePath),
                 openPresets: () => OpenInShell(host.UsePresetsDirectory),
-                exit: Shutdown);
+                exit: () =>
+                {
+                    // Primero la ventana: puede preguntar por cambios sin guardar del Ecualizador (y cancelarse)
+                    _window?.Close();
+                    if (_window is null) Shutdown();
+                });
             _tray = tray;
 
             host.StateChanged += state => Dispatcher.BeginInvoke(() =>
@@ -153,8 +158,13 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // La ventana se cierra antes de liberar el host: así termina la vista previa del Ecualizador
+        if (_window is not null)
+        {
+            _window.CloseWithoutAsking = true;
+            _window.Close();
+        }
         _host?.Dispose();
-        _window?.Close();
         _osd?.Close();
         _toast?.Close();
         _headphoneToast?.Close();

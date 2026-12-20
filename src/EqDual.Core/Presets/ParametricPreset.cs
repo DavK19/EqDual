@@ -30,6 +30,12 @@ public sealed partial class ParametricPreset
     /// <summary>Comentarios (<c># ...</c>) del archivo, sin el «#»: se conservan al guardar desde el editor.</summary>
     public IReadOnlyList<string> Comments { get; }
 
+    /// <summary>
+    /// Líneas que no son comentario, preamp ni banda PK/LSC/HSC (GraphicEQ, Channel, Include, filtros no soportados...).
+    /// <see cref="Format"/> no las escribe, así que un archivo con alguna no se puede editar sin perderlas.
+    /// </summary>
+    public IReadOnlyList<string> Other { get; private init; } = [];
+
     public ParametricPreset(double preampDb, IReadOnlyList<ParametricFilter> filters,
         IReadOnlyList<string>? unparsed = null, IReadOnlyList<string>? comments = null)
     {
@@ -45,6 +51,7 @@ public sealed partial class ParametricPreset
         var filters = new List<ParametricFilter>();
         var unparsed = new List<string>();
         var comments = new List<string>();
+        var other = new List<string>();
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.Trim();
@@ -66,6 +73,7 @@ public sealed partial class ParametricPreset
                 || freq <= 0)
             {
                 if (IsActiveDirective(line)) unparsed.Add(line);
+                if (line.Length > 0) other.Add(line);
                 continue;
             }
             var type = f.Groups[2].Value.ToUpperInvariant() switch
@@ -79,7 +87,7 @@ public sealed partial class ParametricPreset
             var enabled = f.Groups[1].Value.Equals("ON", StringComparison.OrdinalIgnoreCase);
             filters.Add(new ParametricFilter(type, freq, gain, q, enabled));
         }
-        return new ParametricPreset(preamp, filters, unparsed, comments);
+        return new ParametricPreset(preamp, filters, unparsed, comments) { Other = other };
     }
 
     /// <summary>Texto en formato de Equalizer APO (el mismo que se lee): comentarios, preamp si no es 0 y bandas.</summary>

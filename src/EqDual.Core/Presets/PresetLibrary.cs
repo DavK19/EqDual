@@ -104,10 +104,13 @@ public sealed class PresetLibrary(string useDirectory)
         Log.Info($"Preset de uso guardado: {name}");
     }
 
-    /// <summary>Borra un preset propio (Plano no se borra).</summary>
+    /// <summary>Preset que trae EqDual: se vuelve a crear al iniciar si falta, así que no se ofrece borrarlo.</summary>
+    public static bool IsBuiltIn(string name) => Defaults.ContainsKey(name);
+
+    /// <summary>Borra un preset propio (los incluidos no se borran).</summary>
     public void Delete(string name)
     {
-        if (name == Flat) return;
+        if (IsBuiltIn(name)) return;
         File.Delete(PathOf(name));
         Log.Info($"Preset de uso borrado: {name}");
     }

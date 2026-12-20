@@ -953,7 +953,7 @@ public sealed class AppHost : IDisposable
     /// <summary>Borra un preset de uso propio; las reglas que lo usaban pasan al de por defecto.</summary>
     public string? DeleteUsePreset(string name)
     {
-        if (name == PresetLibrary.Flat) return "Plano no se puede borrar.";
+        if (PresetLibrary.IsBuiltIn(name)) return "Los presets incluidos no se borran (puedes editarlos).";
         try
         {
             lock (_gate)

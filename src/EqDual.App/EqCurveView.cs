@@ -21,6 +21,8 @@ public sealed class EqCurveView : FrameworkElement
     private IReadOnlyList<ParametricFilter> _filters = [];
     private double _range = 12; // ±dB visibles (crece si hace falta)
     private int _dragging = -1;
+    private Point _pressedAt;
+    private bool _moved; // el arrastre empieza tras unos píxeles: un clic solo selecciona, sin cambiar valores
 
     /// <summary>Se eligió una banda (clic en su punto).</summary>
     public event Action<int>? BandSelected;
@@ -169,6 +171,8 @@ public sealed class EqCurveView : FrameworkElement
         if (hit >= 0)
         {
             _dragging = hit;
+            _pressedAt = p;
+            _moved = false;
             BandSelected?.Invoke(hit);
             CaptureMouse();
             e.Handled = true;
@@ -188,15 +192,30 @@ public sealed class EqCurveView : FrameworkElement
             Cursor = !ReadOnly && HitBand(p) >= 0 ? Cursors.Hand : null;
             return;
         }
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            EndDrag();
+            return;
+        }
+        if (!_moved && (p - _pressedAt).Length < 4) return;
+        _moved = true;
         var f = _filters[_dragging];
-        BandEdited?.Invoke(_dragging, f with { FrequencyHz = RoundFreq(FreqAt(p.X)), GainDb = Math.Round(DbAt(p.Y), 1) });
+        var edited = f with { FrequencyHz = RoundFreq(FreqAt(p.X)), GainDb = Math.Round(DbAt(p.Y), 1) };
+        if (edited != f) BandEdited?.Invoke(_dragging, edited);
+    }
+
+    // Si otra ventana se lleva el mouse (Alt+Tab, un aviso), el arrastre termina
+    protected override void OnLostMouseCapture(MouseEventArgs e) => _dragging = -1;
+
+    private void EndDrag()
+    {
+        _dragging = -1;
+        if (IsMouseCaptured) ReleaseMouseCapture();
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        if (_dragging < 0) return;
-        _dragging = -1;
-        ReleaseMouseCapture();
+        if (_dragging >= 0) EndDrag();
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)

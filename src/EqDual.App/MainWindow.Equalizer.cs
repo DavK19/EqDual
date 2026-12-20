@@ -122,8 +122,12 @@ public partial class MainWindow
     private bool _eqLoading;
     private System.Windows.Threading.DispatcherTimer? _eqPreviewTimer;
 
-    private bool EditingCorrection => EqCorrectionTab.IsChecked == true;
-    private bool EqReadOnly => !EditingCorrection && _eqItem == PresetLibrary.Flat;
+    private bool _eqIsCorrection; // pestaña del elemento abierto (al cambiar de pestaña, el RadioButton ya cambió)
+    private bool TabIsCorrection => EqCorrectionTab.IsChecked == true;
+    private bool EqReadOnly => _eqOriginal.Other.Count > 0 || (!_eqIsCorrection && _eqItem == PresetLibrary.Flat);
+
+    /// <summary>Al cerrar la app: sin preguntar por cambios sin guardar (se descartan).</summary>
+    internal bool CloseWithoutAsking { get; set; }
 
     private void InitEqualizer()
     {
@@ -144,7 +148,7 @@ public partial class MainWindow
         };
         Closing += (_, e) =>
         {
-            if (!_eqDirty) return;
+            if (!_eqDirty || CloseWithoutAsking) return;
             var answer = MessageBox.Show(this, $"¿Guardar los cambios en «{_eqItem}»?", "Ecualizador",
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) e.Cancel = true;
@@ -171,12 +175,12 @@ public partial class MainWindow
         _eqLoading = true;
         try
         {
-            var items = EditingCorrection ? _host.Headphones.Select(h => h.Name).ToList() : _host.UsePresets.ToList();
-            EqListTitle.Text = EditingCorrection ? "Audífonos" : "Presets";
-            EqListButtons.Visibility = EditingCorrection ? Visibility.Collapsed : Visibility.Visible;
-            EqSaveAsButton.Visibility = EditingCorrection ? Visibility.Collapsed : Visibility.Visible;
+            var items = TabIsCorrection ? _host.Headphones.Select(h => h.Name).ToList() : _host.UsePresets.ToList();
+            EqListTitle.Text = TabIsCorrection ? "Audífonos" : "Presets";
+            EqListButtons.Visibility = TabIsCorrection ? Visibility.Collapsed : Visibility.Visible;
+            EqSaveAsButton.Visibility = TabIsCorrection ? Visibility.Collapsed : Visibility.Visible;
             EqList.ItemsSource = items.Select(i => new ListBoxItem { Content = i, Tag = i, ContextMenu = EqItemMenu(i) }).ToList();
-            var target = select ?? _eqItem ?? (EditingCorrection ? _host.State.Headphone?.Profile.Name : _host.State.UsePreset);
+            var target = select ?? _eqItem ?? (TabIsCorrection ? _host.State.Headphone?.Profile.Name : _host.State.UsePreset);
             EqList.SelectedItem = EqList.Items.Cast<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == target)
                 ?? EqList.Items.Cast<ListBoxItem>().FirstOrDefault();
         }
@@ -184,12 +188,15 @@ public partial class MainWindow
         {
             _eqLoading = false;
         }
-        OpenEqItem((EqList.SelectedItem as ListBoxItem)?.Tag as string);
+        var selected = (EqList.SelectedItem as ListBoxItem)?.Tag as string;
+        // Con cambios sin guardar en el mismo elemento (p. ej. al borrar otro preset) no se relee: se perderían
+        if (_eqDirty && selected == _eqItem && TabIsCorrection == _eqIsCorrection) return;
+        OpenEqItem(selected);
     }
 
     private ContextMenu? EqItemMenu(string item)
     {
-        if (EditingCorrection || item == PresetLibrary.Flat) return null;
+        if (TabIsCorrection || PresetLibrary.IsBuiltIn(item)) return null;
         var delete = new MenuItem { Header = "Borrar preset" };
         delete.Click += (_, _) => DeletePreset(item);
         return new ContextMenu { Items = { delete } };
@@ -197,8 +204,15 @@ public partial class MainWindow
 
     private void EqTab_Checked(object sender, RoutedEventArgs e)
     {
-        if (EqList is null || !IsLoaded) return;
-        if (!ConfirmLeaveEq()) return;
+        if (EqList is null || !IsLoaded || _eqLoading) return;
+        if (!ConfirmLeaveEq())
+        {
+            // No se pudo guardar: se vuelve a la pestaña del elemento abierto, con sus cambios
+            _eqLoading = true;
+            (_eqIsCorrection ? EqCorrectionTab : EqUseTab).IsChecked = true;
+            _eqLoading = false;
+            return;
+        }
         DiscardPreviewItem();
         LoadEqualizer();
     }
@@ -213,7 +227,13 @@ public partial class MainWindow
     private void EqList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_eqLoading || EqList.SelectedItem is not ListBoxItem { Tag: string item } || item == _eqItem) return;
-        ConfirmLeaveEq();
+        if (!ConfirmLeaveEq())
+        {
+            _eqLoading = true;
+            EqList.SelectedItem = EqList.Items.Cast<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == _eqItem);
+            _eqLoading = false;
+            return;
+        }
         OpenEqItem(item);
     }
 
@@ -223,8 +243,8 @@ public partial class MainWindow
         if (!_eqDirty) return true;
         var answer = MessageBox.Show(this, $"¿Guardar los cambios en «{_eqItem}»?", "Ecualizador",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Yes) SaveEq();
-        else DiscardEq();
+        if (answer == MessageBoxResult.Yes) return SaveEq();
+        DiscardEq();
         return true;
     }
 
@@ -232,7 +252,8 @@ public partial class MainWindow
     private void LeaveEqualizer()
     {
         if (_eqItem is null) return;
-        ConfirmLeaveEq();
+        // Si no se pudo guardar, lo editado se conserva (y se sigue oyendo) hasta volver a la página
+        if (!ConfirmLeaveEq()) return;
         EqCompareCheck.IsChecked = false;
         EqCurve.ComparingFlat = false;
         EndPreview();
@@ -242,13 +263,16 @@ public partial class MainWindow
     {
         EndPreview();
         _eqItem = item;
+        _eqIsCorrection = TabIsCorrection;
         _eqOriginal = item is null ? new ParametricPreset(0, [])
-            : EditingCorrection ? _host.ReadCorrection(item) : _host.ReadUsePreset(item);
+            : _eqIsCorrection ? _host.ReadCorrection(item) : _host.ReadUsePreset(item);
         EqCompareCheck.IsChecked = false;
         SetBands(_eqOriginal.Filters);
         SetDirty(false);
         EqTitle.Text = item ?? "";
-        EqMessage.Text = EqReadOnly ? "Plano no se edita: crea un preset nuevo para tus ajustes." : "";
+        EqMessage.Text = _eqOriginal.Other.Count > 0
+            ? "Este archivo tiene líneas que el editor no maneja (GraphicEQ, Channel…): edítalo con el editor de Equalizer APO para no perderlas."
+            : EqReadOnly ? "Plano no se edita: crea un preset nuevo para tus ajustes." : "";
         EqCurve.ReadOnly = EqReadOnly;
         EqBands.IsEnabled = !EqReadOnly && item is not null;
         EqAddBandButton.IsEnabled = !EqReadOnly && item is not null;
@@ -277,7 +301,8 @@ public partial class MainWindow
         var filters = _bands.Select(b => b.Filter).ToList();
         // En la corrección el preamp va en el propio archivo (como en AutoEq): el justo para no saturar. En los
         // presets de uso lo calcula EqDual al aplicarlos (active.txt), así que no se escribe
-        var preamp = EditingCorrection ? PresetLibrary.PreampCompensation(new ParametricPreset(0, filters).PeakGainDb()) : 0;
+        // (si el archivo traía un preamp propio, se respeta)
+        var preamp = _eqIsCorrection ? PresetLibrary.PreampCompensation(new ParametricPreset(0, filters).PeakGainDb()) : _eqOriginal.PreampDb;
         return new ParametricPreset(preamp, filters, comments: _eqOriginal.Comments);
     }
 
@@ -293,7 +318,7 @@ public partial class MainWindow
     {
         var preset = CurrentPreset();
         EqCurve.SetFilters(preset.Filters);
-        var compensation = PresetLibrary.PreampCompensation(new ParametricPreset(0, preset.Filters).PeakGainDb());
+        var compensation = _eqIsCorrection ? preset.PreampDb : PresetLibrary.PreampCompensation(preset.PeakGainDb());
         EqPreampText.Text = compensation == 0 ? "Preamp 0 dB" : $"Preamp {compensation.ToString("0.0", CultureInfo.CurrentCulture)} dB (automático)";
     }
 
@@ -303,7 +328,7 @@ public partial class MainWindow
         EqDirtyText.Text = dirty ? "  · editado" : "";
         EqSaveButton.IsEnabled = dirty && !EqReadOnly;
         EqDiscardButton.IsEnabled = dirty;
-        EqSaveAsButton.IsEnabled = _eqItem is not null;
+        EqSaveAsButton.IsEnabled = _eqItem is not null && _eqOriginal.Other.Count == 0;
     }
 
     /// <summary>Lo que se oye ahora: lo editado o, con «Comparar con Plano», sin este EQ.</summary>
@@ -311,7 +336,7 @@ public partial class MainWindow
     {
         if (_eqItem is null || (!_eqDirty && EqCompareCheck.IsChecked != true)) return;
         var preset = EqCompareCheck.IsChecked == true ? new ParametricPreset(0, []) : CurrentPreset();
-        if (EditingCorrection) _host.PreviewCorrection(_eqItem, preset);
+        if (_eqIsCorrection) _host.PreviewCorrection(_eqItem, preset);
         else _host.PreviewUsePreset(preset);
     }
 
@@ -375,7 +400,7 @@ public partial class MainWindow
     {
         if (_eqItem is null || EqReadOnly) return true;
         var preset = CurrentPreset();
-        var error = EditingCorrection ? _host.SaveCorrection(_eqItem, preset) : _host.SaveUsePreset(_eqItem, preset);
+        var error = _eqIsCorrection ? _host.SaveCorrection(_eqItem, preset) : _host.SaveUsePreset(_eqItem, preset);
         if (error is not null)
         {
             EqMessage.Text = error;

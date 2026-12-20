@@ -60,5 +60,8 @@ public class PresetTests
         Assert.False(reread.Filters[1].Enabled);
         // El +6 dB apagado no cuenta: solo recortes, sin compensación
         Assert.Equal(0, PresetLibrary.PreampCompensation(reread.PeakGainDb()));
+        // Lo que el editor no sabe escribir se detecta (y ese archivo no se edita, para no perderlo)
+        Assert.Empty(reread.Other);
+        Assert.Equal(["GraphicEQ: 20 -3.1; 40 -2.0"], ParametricPreset.Parse("# AutoEq\nGraphicEQ: 20 -3.1; 40 -2.0\n").Other);
     }
 }
