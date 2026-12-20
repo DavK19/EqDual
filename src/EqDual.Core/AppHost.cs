@@ -90,12 +90,28 @@ public sealed class AppHost : IDisposable
     {
         get
         {
+            List<(string Exe, string? Name, string Preset)> rules;
             lock (_gate)
-                return _settings.AppRules
-                    .Select(r => new AppRule(r.Key, _settings.AppNames.GetValueOrDefault(r.Key) ?? r.Key, r.Value))
-                    .OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                rules = _settings.AppRules
+                    .Select(r => (r.Key, _settings.AppNames.GetValueOrDefault(r.Key)
+                        ?? _recentApps.FirstOrDefault(a => a.Exe.Equals(r.Key, StringComparison.OrdinalIgnoreCase))?.DisplayName, r.Value))
                     .ToList();
+            // Reglas sin nombre guardado (creadas con versiones anteriores): se busca en el proceso si está abierto
+            return rules
+                .Select(r => new AppRule(r.Exe, r.Name ?? RunningDisplayName(r.Exe) ?? r.Exe, r.Preset))
+                .OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
         }
+    }
+
+    private static string? RunningDisplayName(string exe)
+    {
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
+        {
+            using (process)
+                if (ProcessInfo.ExePath((uint)process.Id) is { } path) return ForegroundWatcher.DisplayNameFor(path);
+        }
+        return null;
     }
 
     /// <summary>Últimas apps usadas en primer plano (sin las ignoradas), la más reciente primero.</summary>
@@ -272,6 +288,18 @@ public sealed class AppHost : IDisposable
                 _recentApps.RemoveAll(a => a.Exe.Equals(app.Exe, StringComparison.OrdinalIgnoreCase));
                 _recentApps.Insert(0, app);
                 if (_recentApps.Count > 15) _recentApps.RemoveAt(_recentApps.Count - 1);
+
+                // Regla sin nombre guardado (versiones anteriores) o con otro: se guarda el actual
+                if (_settings.AppRules.ContainsKey(app.Exe) && _settings.AppNames.GetValueOrDefault(app.Exe) != app.DisplayName)
+                {
+                    _settings.AppNames[app.Exe] = app.DisplayName;
+                    var (exeName, displayName) = (app.Exe, app.DisplayName);
+                    // Fuera del hilo de la interfaz y solo si la regla sigue existiendo en el archivo
+                    ThreadPool.QueueUserWorkItem(_ => _store.TryUpdate(s =>
+                    {
+                        if (s.AppRules.ContainsKey(exeName)) s.AppNames[exeName] = displayName;
+                    }));
+                }
             }
             if (_manualPreset is not null) return;
             if (!ApplyPreset(ResolveFor(exe), app)) return;
