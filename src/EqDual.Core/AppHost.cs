@@ -464,6 +464,9 @@ public sealed class AppHost : IDisposable
     }
 
     private static readonly TimeSpan NoticeRecheck = TimeSpan.FromSeconds(3);
+    // Hasta ~90 s: los juegos que se abren desde un launcher (p. ej. Zenless Zone Zero desde HoYoPlay) pasan bastante
+    // tiempo en una ventana de carga antes de ocupar la pantalla; 15 s no alcanzaba
+    private const int NoticeMaxChecks = 30;
 
     private void RecheckNotice()
     {
@@ -472,7 +475,7 @@ public sealed class AppHost : IDisposable
         {
             lock (_gate)
             {
-                if (_noticeCandidate is not { } app || _manualPreset is not null || _lastApp != app || ++_noticeChecks > 5)
+                if (_noticeCandidate is not { } app || _manualPreset is not null || _lastApp != app || ++_noticeChecks > NoticeMaxChecks)
                 {
                     _noticeCandidate = null;
                     _noticeCheck.Change(Timeout.Infinite, Timeout.Infinite);
@@ -481,7 +484,7 @@ public sealed class AppHost : IDisposable
                 var checks = _noticeChecks;
                 notice = NoticeFor(app);
                 if (_noticeCandidate is null) _noticeCheck.Change(Timeout.Infinite, Timeout.Infinite);
-                else _noticeChecks = checks; // NoticeFor reinicia la cuenta: se conserva (como mucho ~15 s)
+                else _noticeChecks = checks; // NoticeFor reinicia la cuenta: se conserva
             }
         }
         catch (Exception ex)
