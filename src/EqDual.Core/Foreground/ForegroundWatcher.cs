@@ -27,7 +27,8 @@ public sealed class ForegroundWatcher : IDisposable
     private int _storeRetries;
 
     // Leer los metadatos de un .exe toca el disco: se guarda el resultado por ruta
-    private static readonly ConcurrentDictionary<string, string> DisplayNames = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, string?> VersionNames = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, string> WindowNames = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Se lanza (en un hilo del sistema) con la app en primer plano, o <c>null</c> si no se pudo leer.</summary>
     public event Action<ForegroundApp?>? ForegroundChanged;
@@ -80,11 +81,42 @@ public sealed class ForegroundWatcher : IDisposable
         {
             path = appPath;
         }
-        return new ForegroundApp(Path.GetFileName(path), DisplayNames.GetOrAdd(path, ReadDisplayName));
+        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, window: hwnd));
     }
 
-    /// <summary>Nombre visible de un ejecutable (descripción del archivo, producto o nombre del .exe).</summary>
-    public static string DisplayNameFor(string path) => DisplayNames.GetOrAdd(path, ReadDisplayName);
+    /// <summary>
+    /// Nombre visible de un ejecutable: la "descripción del archivo" (la que muestra el Administrador de tareas) o
+    /// el nombre del producto. Muchos juegos no traen ninguno (cs2.exe): entonces se usa el título de su ventana
+    /// ("Counter-Strike 2"), si se conoce, y como último recurso el nombre del .exe sin extensión.
+    /// </summary>
+    /// <param name="pid">Proceso de la app, para leer el título de su ventana principal.</param>
+    /// <param name="window">Ventana de la app (si se conoce, se prefiere a <paramref name="pid"/>).</param>
+    public static string DisplayNameFor(string path, uint? pid = null, IntPtr window = default)
+    {
+        if (VersionNames.GetOrAdd(path, ReadVersionName) is { } name) return name;
+        var title = window != IntPtr.Zero ? WindowTitle(window) : pid is { } p ? MainWindowTitle(p) : null;
+        if (!string.IsNullOrWhiteSpace(title)) return WindowNames[path] = title.Trim();
+        return WindowNames.TryGetValue(path, out var known) ? known : Path.GetFileNameWithoutExtension(path);
+    }
+
+    private static string? WindowTitle(IntPtr window)
+    {
+        var text = new System.Text.StringBuilder(256);
+        return Native.GetWindowText(window, text, text.Capacity) > 0 ? text.ToString() : null;
+    }
+
+    private static string? MainWindowTitle(uint pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return process.MainWindowTitle;
+        }
+        catch (Exception)
+        {
+            return null; // ya cerrado o sin acceso
+        }
+    }
 
     private static bool IsStoreHost(string exe) => exe.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
 
@@ -102,11 +134,8 @@ public sealed class ForegroundWatcher : IDisposable
         return found;
     }
 
-    /// <summary>
-    /// Nombre visible del ejecutable: la "descripción del archivo" (la que muestra el Administrador de tareas),
-    /// si no el nombre del producto, y como último recurso el nombre del .exe sin extensión.
-    /// </summary>
-    private static string ReadDisplayName(string path)
+    /// <summary>Nombre de los metadatos del ejecutable (descripción o producto), o <c>null</c> si no trae.</summary>
+    private static string? ReadVersionName(string path)
     {
         try
         {
@@ -116,9 +145,9 @@ public sealed class ForegroundWatcher : IDisposable
         }
         catch (Exception)
         {
-            // Sin acceso a los metadatos o ruta rara: se usa el nombre del archivo
+            // Sin acceso a los metadatos o ruta rara
         }
-        return Path.GetFileNameWithoutExtension(path);
+        return null;
     }
 
     public void Dispose()
@@ -129,6 +158,9 @@ public sealed class ForegroundWatcher : IDisposable
 
     private static class Native
     {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
+
         public const uint EventSystemForeground = 0x0003;
         public const uint WinEventOutOfContext = 0x0000;
         public const uint WinEventSkipOwnProcess = 0x0002;

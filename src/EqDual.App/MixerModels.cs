@@ -101,7 +101,7 @@ internal sealed class AppRowModel : Observable
         Exe = app.Exe;
         _volume = (int)Math.Round(app.Volume * 100);
         var path = ProcessInfo.ExePath((uint)app.ProcessId);
-        Name = path is null ? Exe : ForegroundWatcher.DisplayNameFor(path);
+        Name = path is null ? Exe : ForegroundWatcher.DisplayNameFor(path, (uint)app.ProcessId);
         Icon = path is null ? null : IconFor(path);
 
         // Clic derecho: mover de canal

@@ -117,7 +117,7 @@ public sealed class AppHost : IDisposable
         foreach (var process in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
         {
             using (process)
-                if (ProcessInfo.ExePath((uint)process.Id) is { } path) return ForegroundWatcher.DisplayNameFor(path);
+                if (ProcessInfo.ExePath((uint)process.Id) is { } path) return ForegroundWatcher.DisplayNameFor(path, (uint)process.Id);
         }
         return null;
     }
