@@ -98,6 +98,7 @@ public partial class MainWindow : Window
         AnimationsCombo.ItemsSource = AnimationOptions.Select(o => o.Label).ToList();
         ApplyAppearance(host.Appearance);
         ApplySidebar(host.SidebarCollapsed);
+        InitEqualizer();
         NavList.SelectedIndex = 0;
         LoadOptions();
         RefreshLists();
@@ -404,6 +405,9 @@ public partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool GetCursorPos(out CursorPoint point);
 
+    /// <summary>Apariencia actual (para los diálogos que abre la ventana).</summary>
+    internal Appearance Appearance => _host.Appearance;
+
     /// <summary>Aplica tema, color de resalte y animaciones, y refleja la selección en Apariencia.</summary>
     public void ApplyAppearance(Appearance look)
     {
@@ -414,6 +418,7 @@ public partial class MainWindow : Window
         LogoImage.Source = new DrawingImage(AppIcon.Create(accent, connected: true, small: false));
         // Icono de la barra de título y del botón en la barra de tareas, en el color de resalte
         Icon = AppIcon.ToImage(AppIcon.RenderIco(accent, true, 16, 24, 32, 48, 64, 256));
+        ApplyCurveColors();
 
         _updating = true;
         try
@@ -449,7 +454,7 @@ public partial class MainWindow : Window
     private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         // Tag guarda el icono: la página se elige por la posición en la barra lateral
-        string[] pages = [nameof(MixerPage), nameof(HeadphonesPage), nameof(RulesPage), nameof(OptionsPage)];
+        string[] pages = [nameof(MixerPage), nameof(EqualizerPage), nameof(HeadphonesPage), nameof(RulesPage), nameof(OptionsPage)];
         if (NavList.SelectedIndex is var i && (i < 0 || i >= pages.Length)) return;
         var name = pages[NavList.SelectedIndex];
         foreach (FrameworkElement page in Pages.Children)
@@ -460,6 +465,8 @@ public partial class MainWindow : Window
         }
         // Mover apps de canal en el Mezclador cambia la lista de chat: se relee para que Guardar no la revierta
         if (name == nameof(HeadphonesPage)) LoadHeadphones();
+        if (name == nameof(EqualizerPage)) LoadEqualizer();
+        else LeaveEqualizer();
         if (name == nameof(OptionsPage)) ChatProcessesBox.Text = string.Join(", ", _host.Options.ChatProcesses);
         if (name == nameof(MixerPage))
         {

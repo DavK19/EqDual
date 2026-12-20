@@ -551,8 +551,22 @@ public sealed class AppHost : IDisposable
         {
             var outputIds = new Dictionary<string, string>();
             foreach (var m in _connected) outputIds.TryAdd(m.Profile.Name, m.Output.Id);
-            var content = ApoConfigBuilder.Build(_settings.Headphones, _presets.Load(_usePreset), outputIds);
-            if (AtomicFile.WriteIfChanged(path, content)) Log.Info($"Config de APO actualizada ({_usePreset})");
+            // Vista previa del editor: un archivo aparte en lugar del preset o la corrección real (se oye al momento
+            // sin tocar el archivo guardado; al guardar o descartar se vuelve al real)
+            var use = _presets.Load(_usePreset);
+            if (_previewUse is { } preview)
+            {
+                AtomicFile.WriteIfChanged(Path.Combine(_settings.ApoEqDualDirectory, PreviewUseFile), preview.Format());
+                use = new UsePreset("vista previa", PresetLibrary.PreampCompensation(preview.PeakGainDb()), PreviewUseFile);
+            }
+            Dictionary<string, string>? corrections = null;
+            if (_previewCorrection is { } pc)
+            {
+                AtomicFile.WriteIfChanged(Path.Combine(_settings.ApoEqDualDirectory, PreviewCorrectionFile), pc.Preset.Format());
+                corrections = new() { [pc.Headphone] = PreviewCorrectionFile };
+            }
+            var content = ApoConfigBuilder.Build(_settings.Headphones, use, outputIds, corrections);
+            if (AtomicFile.WriteIfChanged(path, content)) Log.Info($"Config de APO actualizada ({use.Name})");
         }
         catch (Exception ex)
         {
@@ -877,6 +891,163 @@ public sealed class AppHost : IDisposable
         }
         RefreshDevices();
         return (profile, true);
+    }
+
+    private const string PreviewUseFile = "preview-use.txt";
+    private const string PreviewCorrectionFile = "preview-correction.txt";
+    private ParametricPreset? _previewUse;
+    private (string Headphone, ParametricPreset Preset)? _previewCorrection;
+
+    /// <summary>Lee un preset de uso para editarlo.</summary>
+    public ParametricPreset ReadUsePreset(string name)
+    {
+        try
+        {
+            return _presets.Read(name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo leer el preset {name}: {ex.Message}");
+            return new ParametricPreset(0, []);
+        }
+    }
+
+    /// <summary>Error si el nombre no sirve para un preset nuevo, o <c>null</c>.</summary>
+    public string? ValidateNewPresetName(string name) => _presets.ValidateNewName(name);
+
+    /// <summary>
+    /// Oye un preset de uso mientras se edita, en lugar del activo (<c>null</c> termina la vista previa). Con la
+    /// compensación de preamp calculada al momento.
+    /// </summary>
+    public void PreviewUsePreset(ParametricPreset? preset)
+    {
+        lock (_gate)
+        {
+            _previewUse = preset;
+            WriteApoConfig();
+        }
+    }
+
+    /// <summary>Guarda un preset de uso (nuevo o existente) y termina la vista previa.</summary>
+    /// <returns>Un error para mostrar, o <c>null</c>.</returns>
+    public string? SaveUsePreset(string name, ParametricPreset preset)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                _presets.Save(name.Trim(), preset);
+                _previewUse = null;
+                WriteApoConfig();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo guardar el preset {name}: {ex.Message}");
+            return $"No se pudo guardar: {ex.Message}";
+        }
+        RaiseStateChanged();
+        return null;
+    }
+
+    /// <summary>Borra un preset de uso propio; las reglas que lo usaban pasan al de por defecto.</summary>
+    public string? DeleteUsePreset(string name)
+    {
+        if (name == PresetLibrary.Flat) return "Plano no se puede borrar.";
+        try
+        {
+            lock (_gate)
+            {
+                _presets.Delete(name);
+                // Las reglas que lo usaban se quitan (esas apps pasan al preset por defecto)
+                var saved = _store.TryUpdate(s =>
+                {
+                    foreach (var exe in s.AppRules.Where(r => r.Value == name).Select(r => r.Key).ToList())
+                    {
+                        s.AppRules.Remove(exe);
+                        s.AppNames.Remove(exe);
+                    }
+                    if (s.DefaultUsePreset == name) s.DefaultUsePreset = PresetLibrary.Flat;
+                });
+                if (saved is not null)
+                {
+                    _settings.AppRules = saved.AppRules;
+                    _settings.AppNames = saved.AppNames;
+                    _settings.DefaultUsePreset = saved.DefaultUsePreset;
+                }
+                if (_tempPreset?.Preset == name) _tempPreset = null;
+                if (_manualPreset == name) _manualPreset = null;
+                if (_usePreset == name) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No se pudo borrar: {ex.Message}";
+        }
+        RaiseStateChanged();
+        return null;
+    }
+
+    /// <summary>Reglas que usan un preset (para avisar antes de borrarlo).</summary>
+    public int RulesUsing(string preset)
+    {
+        lock (_gate) return _settings.AppRules.Count(r => r.Value == preset) + (_settings.DefaultUsePreset == preset ? 1 : 0);
+    }
+
+    private string CorrectionPath(HeadphoneProfile h) => Path.Combine(_settings.ApoEqDualDirectory, "correction", h.CorrectionPreset);
+
+    /// <summary>Lee la corrección de un audífono para editarla.</summary>
+    public ParametricPreset ReadCorrection(string headphone)
+    {
+        lock (_gate)
+        {
+            var h = _settings.Headphones.FirstOrDefault(p => p.Name == headphone);
+            var path = h is null ? null : CorrectionPath(h);
+            try
+            {
+                return path is not null && File.Exists(path) ? ParametricPreset.Parse(File.ReadAllText(path)) : new ParametricPreset(0, []);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"No se pudo leer la corrección de {headphone}: {ex.Message}");
+                return new ParametricPreset(0, []);
+            }
+        }
+    }
+
+    /// <summary>Oye una corrección mientras se edita (<c>null</c> termina la vista previa).</summary>
+    public void PreviewCorrection(string headphone, ParametricPreset? preset)
+    {
+        lock (_gate)
+        {
+            _previewCorrection = preset is null ? null : (headphone, preset);
+            WriteApoConfig();
+        }
+    }
+
+    /// <summary>Guarda la corrección de un audífono y termina su vista previa.</summary>
+    public string? SaveCorrection(string headphone, ParametricPreset preset)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                var h = _settings.Headphones.FirstOrDefault(p => p.Name == headphone);
+                if (h is null) return "Ese audífono ya no existe.";
+                var path = CorrectionPath(h);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                AtomicFile.WriteAllText(path, preset.Format());
+                Log.Info($"Corrección guardada: {headphone}");
+                _previewCorrection = null;
+                WriteApoConfig();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo guardar la corrección de {headphone}: {ex.Message}");
+            return $"No se pudo guardar: {ex.Message}";
+        }
+        return null;
     }
 
     /// <summary>Si la barra lateral de la ventana está minimizada.</summary>

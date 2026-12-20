@@ -1,6 +1,7 @@
 <Window x:Class="EqDual.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:EqDual.App"
         Title="EqDual" Width="1180" Height="740" MinWidth="960" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource EqBgBrush}" Foreground="{DynamicResource EqTextBrush}"
@@ -149,6 +150,27 @@
             </Setter>
         </Style>
 
+        <!-- Pestañas del Ecualizador -->
+        <Style x:Key="EqTab" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource EqTextDimBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Root" CornerRadius="7" Padding="14,6" Background="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource EqCardBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource EqTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Barra lateral -->
         <Style x:Key="NavItem" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand" />
@@ -281,6 +303,7 @@
                 <ListBox x:Name="NavList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}"
                          SelectionChanged="NavList_SelectionChanged">
                     <ListBoxItem Content="Mezclador" x:Name="NavMixer" Tag="M4 21V14M4 10V3M12 21V12M12 8V3M20 21V16M20 12V3M1 14h6M9 8h6M17 16h6" />
+                    <ListBoxItem Content="Ecualizador" x:Name="NavEqualizer" Tag="M2 12h3l3-8 4 16 3-8h7" />
                     <ListBoxItem Content="Audífonos" x:Name="NavHeadphones" Tag="M3 18v-6a9 9 0 0 1 18 0v6M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z" />
                     <ListBoxItem Content="Reglas por app" x:Name="NavRules" Tag="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 9h18M9 21V9" />
                     <ListBoxItem Content="Opciones" x:Name="NavOptions" Tag="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
@@ -337,6 +360,121 @@
                         <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
+            </DockPanel>
+
+            <!-- Ecualizador -->
+            <DockPanel x:Name="EqualizerPage" Margin="28,24" Visibility="Collapsed">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,20">
+                    <!-- Qué se edita: presets de uso o la corrección de un audífono -->
+                    <Border DockPanel.Dock="Right" VerticalAlignment="Bottom" Background="{DynamicResource EqHoverBrush}" CornerRadius="9" Padding="3">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="EqUseTab" Content="Presets de uso" GroupName="EqTabs" IsChecked="True"
+                                         Style="{StaticResource EqTab}" Checked="EqTab_Checked" />
+                            <RadioButton x:Name="EqCorrectionTab" Content="EQ del audífono" GroupName="EqTabs"
+                                         Style="{StaticResource EqTab}" Checked="EqTab_Checked" />
+                        </StackPanel>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Ecualizador" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Los cambios se oyen al momento; guarda para conservarlos." Style="{StaticResource Subtitle}" />
+                    </StackPanel>
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="210" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <TextBlock x:Name="EqListTitle" DockPanel.Dock="Top" Text="Presets" Style="{StaticResource Small}" Margin="4,0,0,8" />
+                        <StackPanel x:Name="EqListButtons" DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                            <Button Content="+ Nuevo preset" HorizontalAlignment="Stretch" Click="EqNew_Click" />
+                            <Button Content="Importar…" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="EqImport_Click"
+                                    ToolTip="Un .txt de Equalizer APO o AutoEq (ParametricEQ)" />
+                        </StackPanel>
+                        <ListBox x:Name="EqList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}"
+                                 SelectionChanged="EqList_SelectionChanged" />
+                    </DockPanel>
+
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="EqPreampText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                    <CheckBox x:Name="EqCompareCheck" Content="Comparar con Plano" Click="EqCompare_Click" />
+                                </StackPanel>
+                                <TextBlock VerticalAlignment="Center">
+                                    <Run x:Name="EqTitle" FontSize="16" FontWeight="SemiBold" /><Run x:Name="EqDirtyText" Foreground="{DynamicResource EqAccentBrush}" />
+                                </TextBlock>
+                            </DockPanel>
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                                <Button x:Name="EqSaveButton" DockPanel.Dock="Right" Content="Guardar" Margin="8,0,0,0"
+                                        Style="{DynamicResource AccentButtonStyle}" Click="EqSave_Click" />
+                                <Button x:Name="EqSaveAsButton" DockPanel.Dock="Right" Content="Guardar como…" Margin="8,0,0,0" Click="EqSaveAs_Click" />
+                                <Button x:Name="EqDiscardButton" DockPanel.Dock="Right" Content="Descartar" Click="EqDiscard_Click" />
+                                <TextBlock x:Name="EqMessage" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <local:EqCurveView x:Name="EqCurve" DockPanel.Dock="Top" Height="230" Margin="0,14,0,0" />
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,6,0,10"
+                                       Text="Arrastra un punto para mover la banda; la rueda sobre él cambia el ancho (Q). Doble clic en la curva agrega una banda." />
+                            <!-- Bandas -->
+                            <Grid DockPanel.Dock="Top" Margin="8,0,8,6" TextElement.Foreground="{DynamicResource EqTextDimBrush}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="72" />
+                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="#" FontSize="12" />
+                                <TextBlock Grid.Column="1" Text="Tipo" FontSize="12" />
+                                <TextBlock Grid.Column="2" Text="Frecuencia (Hz)" FontSize="12" />
+                                <TextBlock Grid.Column="3" Text="Ganancia (dB)" FontSize="12" />
+                                <TextBlock Grid.Column="4" Text="Q" FontSize="12" />
+                                <TextBlock Grid.Column="5" Text="Activa" FontSize="12" />
+                            </Grid>
+                            <Button x:Name="EqAddBandButton" DockPanel.Dock="Bottom" Content="+ Agregar banda" HorizontalAlignment="Left" Margin="0,8,0,0" Click="EqAddBand_Click" />
+                            <ScrollViewer Style="{StaticResource EqScroll}">
+                                <ItemsControl x:Name="EqBands">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="Row" CornerRadius="8" Padding="8,4" Margin="0,0,0,2" Background="Transparent"
+                                                    PreviewMouseLeftButtonDown="EqBandRow_MouseDown">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="28" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="100" />
+                                                        <ColumnDefinition Width="90" />
+                                                        <ColumnDefinition Width="72" />
+                                                        <ColumnDefinition Width="56" />
+                                                        <ColumnDefinition Width="36" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Number}" FontWeight="Bold" VerticalAlignment="Center" />
+                                                    <ComboBox Grid.Column="1" ItemsSource="{Binding TypeNames}" SelectedIndex="{Binding TypeIndex}" Margin="0,0,8,0" />
+                                                    <TextBox Grid.Column="2" Text="{Binding Frequency}" Margin="0,0,8,0" KeyDown="EqBandBox_KeyDown" />
+                                                    <TextBox Grid.Column="3" Text="{Binding Gain}" Margin="0,0,8,0" KeyDown="EqBandBox_KeyDown" />
+                                                    <TextBox Grid.Column="4" Text="{Binding Q}" Margin="0,0,8,0" KeyDown="EqBandBox_KeyDown" />
+                                                    <CheckBox Grid.Column="5" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                                    <Button Grid.Column="6" Padding="6" Click="EqRemoveBand_Click" ToolTip="Quitar banda" Background="Transparent" BorderThickness="0">
+                                                        <Path Data="M0 0l9 9M9 0L0 9" Stroke="{DynamicResource EqTextDimBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource EqHoverBrush}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
             </DockPanel>
 
             <!-- Audífonos -->

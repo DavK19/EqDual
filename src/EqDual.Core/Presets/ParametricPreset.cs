@@ -7,7 +7,8 @@ namespace EqDual.Core.Presets;
 public enum FilterType { Peak, LowShelf, HighShelf }
 
 /// <summary>Filtro paramétrico tal como lo escribe Equalizer APO/AutoEq.</summary>
-public sealed record ParametricFilter(FilterType Type, double FrequencyHz, double GainDb, double Q);
+/// <param name="Enabled">Banda activa (<c>ON</c>); una apagada (<c>OFF</c>) se conserva pero no suena.</param>
+public sealed record ParametricFilter(FilterType Type, double FrequencyHz, double GainDb, double Q, bool Enabled = true);
 
 /// <summary>
 /// Preset en formato de Equalizer APO (<c>Preamp:</c> + líneas <c>Filter: ON PK Fc ... Hz Gain ... dB Q ...</c>).
@@ -26,11 +27,16 @@ public sealed partial class ParametricPreset
     /// </summary>
     public IReadOnlyList<string> Unparsed { get; }
 
-    private ParametricPreset(double preampDb, IReadOnlyList<ParametricFilter> filters, IReadOnlyList<string> unparsed)
+    /// <summary>Comentarios (<c># ...</c>) del archivo, sin el «#»: se conservan al guardar desde el editor.</summary>
+    public IReadOnlyList<string> Comments { get; }
+
+    public ParametricPreset(double preampDb, IReadOnlyList<ParametricFilter> filters,
+        IReadOnlyList<string>? unparsed = null, IReadOnlyList<string>? comments = null)
     {
         PreampDb = preampDb;
         Filters = filters;
-        Unparsed = unparsed;
+        Unparsed = unparsed ?? [];
+        Comments = comments ?? [];
     }
 
     public static ParametricPreset Parse(string text)
@@ -38,9 +44,15 @@ public sealed partial class ParametricPreset
         double preamp = 0;
         var filters = new List<ParametricFilter>();
         var unparsed = new List<string>();
+        var comments = new List<string>();
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.Trim();
+            if (line.StartsWith('#'))
+            {
+                comments.Add(line.TrimStart('#').Trim());
+                continue;
+            }
             var p = PreampRegex().Match(line);
             if (p.Success && TryNum(p.Groups[1].Value, out var db))
             {
@@ -49,25 +61,50 @@ public sealed partial class ParametricPreset
             }
             var f = FilterRegex().Match(line);
             if (!f.Success
-                || !TryNum(f.Groups[2].Value, out var freq)
-                || !TryNum(f.Groups[3].Value, out var gain)
+                || !TryNum(f.Groups[3].Value, out var freq)
+                || !TryNum(f.Groups[4].Value, out var gain)
                 || freq <= 0)
             {
                 if (IsActiveDirective(line)) unparsed.Add(line);
                 continue;
             }
-            var type = f.Groups[1].Value.ToUpperInvariant() switch
+            var type = f.Groups[2].Value.ToUpperInvariant() switch
             {
                 "LSC" or "LS" => FilterType.LowShelf,
                 "HSC" or "HS" => FilterType.HighShelf,
                 _ => FilterType.Peak,
             };
             // Sin Q (LS/HS clásicos) se asume pendiente de 12 dB/oct, Q ≈ 0.71
-            var q = f.Groups[4].Success && TryNum(f.Groups[4].Value, out var parsedQ) && parsedQ > 0 ? parsedQ : 0.71;
-            filters.Add(new ParametricFilter(type, freq, gain, q));
+            var q = f.Groups[5].Success && TryNum(f.Groups[5].Value, out var parsedQ) && parsedQ > 0 ? parsedQ : 0.71;
+            var enabled = f.Groups[1].Value.Equals("ON", StringComparison.OrdinalIgnoreCase);
+            filters.Add(new ParametricFilter(type, freq, gain, q, enabled));
         }
-        return new ParametricPreset(preamp, filters, unparsed);
+        return new ParametricPreset(preamp, filters, unparsed, comments);
     }
+
+    /// <summary>Texto en formato de Equalizer APO (el mismo que se lee): comentarios, preamp si no es 0 y bandas.</summary>
+    public string Format()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in Comments) sb.Append("# ").Append(c).Append("\r\n");
+        if (Math.Abs(PreampDb) >= 0.05) sb.Append(Inv($"Preamp: {PreampDb:0.0} dB")).Append("\r\n");
+        for (var i = 0; i < Filters.Count; i++)
+        {
+            var f = Filters[i];
+            var type = f.Type switch { FilterType.LowShelf => "LSC", FilterType.HighShelf => "HSC", _ => "PK" };
+            sb.Append(Inv($"Filter {i + 1}: {(f.Enabled ? "ON" : "OFF")} {type} Fc {f.FrequencyHz:0.##} Hz Gain {f.GainDb:0.0} dB Q {f.Q:0.00}"))
+              .Append("\r\n");
+        }
+        return sb.ToString();
+    }
+
+    private static string Inv(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Respuesta total (dB) en una frecuencia: preamp propio más las bandas activas.</summary>
+    public double ResponseAt(double freq) => PreampDb + Filters.Where(f => f.Enabled).Sum(f => ResponseDb(f, freq));
+
+    /// <summary>Respuesta (dB) de una sola banda en una frecuencia (para dibujar su aporte).</summary>
+    public static double BandResponse(ParametricFilter filter, double freq) => ResponseDb(filter, freq);
 
     /// <summary>
     /// Ganancia máxima (dB) de la respuesta completa entre 20 Hz y 20 kHz, incluido el preamp propio del preset.
@@ -75,13 +112,13 @@ public sealed partial class ParametricPreset
     /// </summary>
     public double PeakGainDb()
     {
-        if (Filters.Count == 0) return PreampDb;
+        if (!Filters.Any(f => f.Enabled)) return PreampDb;
         var peak = double.NegativeInfinity;
         const int points = 400;
         for (var i = 0; i <= points; i++)
         {
             var freq = 20 * Math.Pow(1000, (double)i / points); // 20 Hz → 20 kHz en escala logarítmica
-            var db = PreampDb + Filters.Sum(f => ResponseDb(f, freq));
+            var db = ResponseAt(freq);
             peak = Math.Max(peak, db);
         }
         return peak;
@@ -138,13 +175,13 @@ public sealed partial class ParametricPreset
     private static bool IsActiveDirective(string line) =>
         line.StartsWith("Preamp", StringComparison.OrdinalIgnoreCase)
         || (line.StartsWith("Filter", StringComparison.OrdinalIgnoreCase)
-            && line.Contains(" ON ", StringComparison.OrdinalIgnoreCase));
+            && (line.Contains(" ON ", StringComparison.OrdinalIgnoreCase) || line.Contains(" OFF ", StringComparison.OrdinalIgnoreCase)));
 
     // Signo opcional (+6 o -6) y valores como "1.2.3" se capturan aquí y se validan con TryNum
     [GeneratedRegex(@"^Preamp:\s*([+-]?[\d.]+)\s*dB", RegexOptions.IgnoreCase)]
     private static partial Regex PreampRegex();
 
     // La pendiente opcional cubre los shelves de APO escritos como "LS 12dB" o "LSC 6 dB"
-    [GeneratedRegex(@"^Filter\s*\d*:\s*ON\s+(PK|PEQ|LSC|HSC|LS|HS)(?:\s+[\d.]+\s*dB)?\s+Fc\s+([\d.]+)\s*Hz\s+Gain\s+([+-]?[\d.]+)\s*dB(?:\s+Q\s+([\d.]+))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^Filter\s*\d*:\s*(ON|OFF)\s+(PK|PEQ|LSC|HSC|LS|HS)(?:\s+[\d.]+\s*dB)?\s+Fc\s+([\d.]+)\s*Hz\s+Gain\s+([+-]?[\d.]+)\s*dB(?:\s+Q\s+([\d.]+))?", RegexOptions.IgnoreCase)]
     private static partial Regex FilterRegex();
 }

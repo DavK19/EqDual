@@ -44,4 +44,21 @@ public class PresetTests
             new ParametricFilter(FilterType.HighShelf, 10000, -2.1, 0.70),
         ], preset.Filters);
     }
+
+    [Fact]
+    public void Guardar_desde_el_editor_conserva_todo_y_una_banda_apagada_no_suena()
+    {
+        var original = ParametricPreset.Parse(
+            "# Juegos competitivos\n" +
+            "Filter: ON LSC Fc 120 Hz Gain -4.0 dB Q 0.71\n" +
+            "Filter: OFF PK Fc 2500 Hz Gain 6.0 dB Q 1.00\n");
+
+        var reread = ParametricPreset.Parse(original.Format());
+
+        Assert.Equal(original.Filters, reread.Filters);
+        Assert.Equal(["Juegos competitivos"], reread.Comments);
+        Assert.False(reread.Filters[1].Enabled);
+        // El +6 dB apagado no cuenta: solo recortes, sin compensación
+        Assert.Equal(0, PresetLibrary.PreampCompensation(reread.PeakGainDb()));
+    }
 }

@@ -22,8 +22,9 @@ public static class ApoConfigBuilder
     /// que se instaló (las salidas de los audífonos); si se instalara en un canal excluido, también recibiría la EQ.
     /// </summary>
     /// <param name="outputIds">Id de Windows de la salida de cada audífono conectado, por nombre del audífono.</param>
+    /// <param name="correctionIncludes">Archivo a incluir en lugar de la corrección de un audífono (vista previa del editor).</param>
     public static string Build(IEnumerable<HeadphoneProfile> headphones, UsePreset? use = null,
-        IReadOnlyDictionary<string, string>? outputIds = null)
+        IReadOnlyDictionary<string, string>? outputIds = null, IReadOnlyDictionary<string, string>? correctionIncludes = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("# Generado por EqDual - no editar a mano (se sobrescribe)");
@@ -34,11 +35,11 @@ public static class ApoConfigBuilder
             sb.AppendLine($"# {h.Name}");
             var guid = outputIds?.GetValueOrDefault(h.Name) is { } id ? EndpointGuid(id) : null;
             sb.AppendLine(guid is null ? $"Device: {h.DevicePattern}" : $"Device: {h.DevicePattern}; {guid}");
-            sb.AppendLine($@"Include: correction\{h.CorrectionPreset}");
+            sb.AppendLine($"Include: {correctionIncludes?.GetValueOrDefault(h.Name) ?? $@"correction\{h.CorrectionPreset}"}");
             if (use is null) continue;
             if (use.PreampCompensationDb < 0)
                 sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Preamp: {use.PreampCompensationDb:0.0} dB"));
-            sb.AppendLine($@"Include: use\{use.Name}.txt");
+            sb.AppendLine($"Include: {use.Include}");
         }
         sb.AppendLine();
         sb.AppendLine("Device: all");

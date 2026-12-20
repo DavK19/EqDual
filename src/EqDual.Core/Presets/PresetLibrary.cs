@@ -3,7 +3,11 @@ using EqDual.Core.Util;
 namespace EqDual.Core.Presets;
 
 /// <summary>Preset de uso listo para aplicar, con la compensación de preamp ya calculada.</summary>
-public sealed record UsePreset(string Name, double PreampCompensationDb);
+/// <param name="IncludePath">Archivo a incluir (relativo a <c>eqdual\</c>); por defecto <c>use\{Name}.txt</c>.</param>
+public sealed record UsePreset(string Name, double PreampCompensationDb, string? IncludePath = null)
+{
+    public string Include => IncludePath ?? $@"use\{Name}.txt";
+}
 
 /// <summary>Presets de uso (<c>eqdual\use\*.txt</c>): Plano, Pasos, Música, etc.</summary>
 public sealed class PresetLibrary(string useDirectory)
@@ -83,6 +87,41 @@ public sealed class PresetLibrary(string useDirectory)
         foreach (var line in preset.Unparsed.Where(l => _reported.Add($"{name}|{l}")))
             Log.Error($"Preset '{name}': línea no reconocida, no cuenta para la compensación de preamp: {line}");
         return new UsePreset(name, PreampCompensation(preset.PeakGainDb()));
+    }
+
+    /// <summary>Lee un preset para editarlo (vacío si no existe).</summary>
+    public ParametricPreset Read(string name)
+    {
+        var path = PathOf(name);
+        return File.Exists(path) ? ParametricPreset.Parse(File.ReadAllText(path)) : new ParametricPreset(0, []);
+    }
+
+    /// <summary>Guarda un preset (crea o reemplaza, de forma atómica).</summary>
+    public void Save(string name, ParametricPreset preset)
+    {
+        System.IO.Directory.CreateDirectory(Directory);
+        AtomicFile.WriteAllText(PathOf(name), preset.Format());
+        Log.Info($"Preset de uso guardado: {name}");
+    }
+
+    /// <summary>Borra un preset propio (Plano no se borra).</summary>
+    public void Delete(string name)
+    {
+        if (name == Flat) return;
+        File.Delete(PathOf(name));
+        Log.Info($"Preset de uso borrado: {name}");
+    }
+
+    /// <summary>Error para mostrar si el nombre no sirve como preset nuevo, o <c>null</c> si vale.</summary>
+    public string? ValidateNewName(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Escribe un nombre.";
+        if (name.Length > 40) return "El nombre es demasiado largo (máximo 40 letras).";
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.StartsWith('.'))
+            return "El nombre no puede tener \\ / : * ? \" < > |.";
+        if (Names().Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase))) return $"Ya hay un preset llamado «{name}».";
+        return null;
     }
 
     /// <summary>Compensación para un pico dado: negativa y redondeada hacia abajo a 0.1 dB, o 0.</summary>
