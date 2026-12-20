@@ -498,6 +498,12 @@ public sealed class AppHost : IDisposable
             try
             {
                 connected = HeadphoneSelector.SelectAll(_devices.GetActiveDevices(), _settings.Headphones, _settings.ExcludePatterns);
+                // La elección a mano dura mientras ese audífono siga conectado: al desconectarlo vuelve la prioridad
+                if (_settings.PreferredHeadphone is { } preferred && connected.All(m => m.Profile.Name != preferred))
+                {
+                    _settings.PreferredHeadphone = null;
+                    _store.TryUpdate(s => s.PreferredHeadphone = null);
+                }
                 match = connected.FirstOrDefault(m => m.Profile.Name == _settings.PreferredHeadphone) ?? connected.FirstOrDefault();
             }
             catch (Exception ex)
@@ -566,6 +572,7 @@ public sealed class AppHost : IDisposable
             Log.Info($"Audífono elegido: {profileName}");
         }
         RefreshDevices();
+        _chatMix.Refresh(); // las apps pasan a sonar por la nueva salida predeterminada
     }
 
     private AppState Snapshot() => new(_headphone, _usePreset, _presetApp, _manualPreset is not null, _lastApp, _chatMix.Value)

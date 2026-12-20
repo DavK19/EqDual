@@ -50,7 +50,7 @@ public sealed class AppSettings
     /// <summary>Barra lateral de la ventana minimizada (solo iconos).</summary>
     public bool SidebarCollapsed { get; set; }
 
-    /// <summary>Audífono elegido a mano cuando hay varios conectados (si no está conectado, rige la prioridad).</summary>
+    /// <summary>Audífono elegido a mano cuando hay varios conectados. Se olvida al desconectarlo (vuelve la prioridad).</summary>
     public string? PreferredHeadphone { get; set; }
 
     /// <summary>Procesos del canal Media del mezclador (música, navegadores, video); el resto que no es chat es Juego.</summary>
