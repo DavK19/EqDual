@@ -19,8 +19,20 @@ $exe = Join-Path $Destino 'EqDual.exe'
 $abierta = @(Get-Process EqDual -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
 if ($abierta) {
     Write-Host 'Cerrando la copia instalada para actualizarla...'
-    $abierta | Stop-Process -Force
-    $abierta | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    # Cierre ordenado (la app restaura los volumenes del ChatMix al salir); a la fuerza solo si no responde
+    $salir = $null
+    if ([Threading.EventWaitHandle]::TryOpenExisting('Local\EqDual.Exit', [ref]$salir)) {
+        [void]$salir.Set()
+        $salir.Dispose()
+        $abierta | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
+    }
+    # Variable aparte: $abierta se usa al final para decidir si se vuelve a abrir
+    $sinCerrar = @($abierta | Where-Object { -not $_.HasExited })
+    if ($sinCerrar) {
+        Write-Host 'No respondio: se cierra a la fuerza'
+        $sinCerrar | Stop-Process -Force
+        $sinCerrar | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
 }
 
 try {

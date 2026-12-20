@@ -12,6 +12,8 @@ public partial class App : Application
     private AppHost? _host;
     private TrayIcon? _tray;
     private MessageWindow? _messages;
+    private EventWaitHandle? _exitSignal;
+    private RegisteredWaitHandle? _exitWait;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -24,6 +26,11 @@ public partial class App : Application
             Shutdown();
             return;
         }
+
+        // Señal de cierre ordenado (la usa scripts/publish.ps1 al actualizar): así se restauran los volúmenes
+        _exitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\EqDual.Exit");
+        _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitSignal,
+            (_, _) => Dispatcher.BeginInvoke(() => Shutdown()), null, Timeout.Infinite, executeOnlyOnce: true);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -70,6 +77,8 @@ public partial class App : Application
         _host?.Dispose();
         _tray?.Dispose();
         _messages?.Dispose();
+        _exitWait?.Unregister(null);
+        _exitSignal?.Dispose();
         _singleInstance?.Dispose();
         Log.Info("EqDual cerrado");
         base.OnExit(e);

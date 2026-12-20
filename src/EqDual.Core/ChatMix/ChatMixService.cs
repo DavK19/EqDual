@@ -25,7 +25,7 @@ public sealed class ChatMixService : IDisposable
     {
         public float Base { get; set; } = 1f;
         public float LastSet { get; set; } = -1f;
-        public float LastFactor { get; set; } = 1f;
+        public float LastFactor { get; set; } = -1f; // desconocido (archivos sin el campo)
     }
 
     private readonly HashSet<string> _chatProcesses;
@@ -39,6 +39,7 @@ public sealed class ChatMixService : IDisposable
     private readonly Dictionary<string, AppVolume> _sessions = [];    // por sesión, en memoria
     private Dictionary<string, (float LastSet, float LastFactor)> _appsBeforePass = [];
     private bool _stateDirty;
+    private bool _restored; // tras restaurar al cerrar, nada vuelve a atenuar
     private volatile bool _sessionsChanged;
 
     private int _value;
@@ -151,6 +152,7 @@ public sealed class ChatMixService : IDisposable
 
     private void ApplyAll((float Game, float Chat) factors)
     {
+        if (_restored) return;
         var refresh = _sessionsChanged;
         _sessionsChanged = false;
         // Las sesiones nuevas de una app se comparan con lo que EqDual había dejado antes de esta pasada
@@ -158,6 +160,7 @@ public sealed class ChatMixService : IDisposable
         _appsBeforePass = _apps.ToDictionary(kv => kv.Key, kv => (kv.Value.LastSet, kv.Value.LastFactor),
             StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>();
+        var allRead = true;
         foreach (var (_, manager) in _devices)
         {
             try
@@ -180,10 +183,13 @@ public sealed class ChatMixService : IDisposable
             }
             catch (Exception ex)
             {
+                allRead = false;
                 Log.Error($"ChatMix: no se pudieron leer las sesiones: {ex.Message}");
             }
         }
-        foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList()) _sessions.Remove(id);
+        // Se olvidan las sesiones que ya no existen (solo si se pudo leer todo: si no, se perdería su seguimiento)
+        if (allRead)
+            foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList()) _sessions.Remove(id);
     }
 
     private void ApplyTo(AudioSessionControl session, (float Game, float Chat) factors, HashSet<string> seen)
@@ -200,19 +206,26 @@ public sealed class ChatMixService : IDisposable
         var key = exe.ToLowerInvariant();
         _apps.TryGetValue(key, out var app);
 
-        // Cada sesión lleva su propio seguimiento; una sesión nueva parte de lo último que se sabe de su app
-        // (Windows la abre con el volumen que recuerda para esa app)
+        // Cada sesión lleva su propio seguimiento. Una sesión nueva parte de lo último que se sabe de su app:
+        // Windows la abre con el volumen que recuerda para esa app
+        var userChanged = false;
         if (!_sessions.TryGetValue(id, out var tracked))
         {
-            var before = _appsBeforePass.TryGetValue(key, out var b) ? b : (LastSet: -1f, LastFactor: 1f);
-            tracked = new AppVolume { Base = app?.Base ?? 1f, LastSet = app is null ? -1f : before.LastSet, LastFactor = before.LastFactor };
+            var (lastSet, lastFactor) = _appsBeforePass.TryGetValue(key, out var b) ? b : (-1f, -1f);
+            // Si no coincide con lo último que puso EqDual, solo es fiable si entonces regía factor 1
+            // (EqDual restauró al cerrar y el usuario la cambió después); si no, podría venir de otra
+            // sesión de la misma app con otro nivel, y se mantiene la base conocida
+            if (Math.Abs(lastFactor - 1f) > 0.001f) lastFactor = -1f;
+            var (newBase, _) = ChatMixCurve.Resolve(app?.Base, lastSet, lastFactor, current, 1f);
+            tracked = new AppVolume { Base = newBase };
             _sessions[id] = tracked;
-            var (newBase, _) = ChatMixCurve.Resolve(app?.Base, tracked.LastSet, tracked.LastFactor, current, 1f);
-            tracked.Base = newBase;
+            userChanged = app is null || Math.Abs(newBase - app.Base) > 0.0001f;
         }
         else
         {
-            (tracked.Base, _) = ChatMixCurve.Resolve(tracked.Base, tracked.LastSet, tracked.LastFactor, current, 1f);
+            var (newBase, _) = ChatMixCurve.Resolve(tracked.Base, tracked.LastSet, tracked.LastFactor, current, 1f);
+            userChanged = Math.Abs(newBase - tracked.Base) > 0.0001f;
+            tracked.Base = newBase;
         }
 
         var target = Math.Clamp(tracked.Base * factor, 0f, 1f);
@@ -220,12 +233,12 @@ public sealed class ChatMixService : IDisposable
         tracked.LastSet = target;
         tracked.LastFactor = factor;
 
-        // Lo último de la app se guarda en disco para sus próximas sesiones (y entre reinicios)
-        app ??= _apps[key] = new AppVolume();
-        if (Math.Abs(app.Base - tracked.Base) > 0.0001f || Math.Abs(app.LastSet - target) > 0.0001f
-            || Math.Abs(app.LastFactor - factor) > 0.0001f)
+        // En disco, para las próximas sesiones de la app y entre reinicios. El nivel base solo se reemplaza
+        // cuando el usuario lo cambió (con varias sesiones, la última enumerada no debe pisar a la que cambió)
+        app ??= _apps[key] = new AppVolume { Base = tracked.Base };
+        if (userChanged) app.Base = tracked.Base;
+        if (userChanged || Math.Abs(app.LastSet - target) > 0.0001f || Math.Abs(app.LastFactor - factor) > 0.0001f)
         {
-            app.Base = tracked.Base;
             app.LastSet = target;
             app.LastFactor = factor;
             _stateDirty = true;
@@ -236,6 +249,7 @@ public sealed class ChatMixService : IDisposable
     {
         _sessionsChanged = true;
         ApplyAll((1f, 1f)); // factor 1 explícito: todas las apps vuelven a su nivel base
+        _restored = true;
         SaveState();
     }
 

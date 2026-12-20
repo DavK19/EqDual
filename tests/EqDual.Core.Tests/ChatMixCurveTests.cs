@@ -24,6 +24,7 @@ public class ChatMixCurveTests
     [InlineData(1.0f, 0.5f, 0.5f, 0.4f, 0.4f, 0.8f, 0.32f)] // bajada en el mezclador con factor 0.5: se deshace ese factor, no el nuevo
     [InlineData(1.0f, 1.0f, 1.0f, 0.4f, 0.5f, 0.4f, 0.2f)] // bajada con EqDual cerrado (restaurada a factor 1): esa es la base
     [InlineData(1.0f, 0.0f, 0.0f, 0.3f, 0.0f, 1.0f, 0.0f)] // con factor 0 se conserva la base conocida
+    [InlineData(1.0f, 0.5f, -1f, 0.45f, 0.5f, 1.0f, 0.5f)] // factor desconocido: se conserva la base conocida
     public void Nivel_base_sin_atenuacion_acumulada(float? knownBase, float lastSet, float lastFactor, float current,
         float factor, float expectedBase, float expectedTarget)
     {
