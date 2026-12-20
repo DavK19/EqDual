@@ -183,13 +183,21 @@ Entregas propuestas (cada una cierra con su versión):
       Medido en reposo con la ventana cerrada: ~21 MB de memoria activa y 0 % de CPU.
 
 #### 5.2 — Avisos · `v0.6.0`
-- [ ] **Aviso de preset al abrir una app** (juego configurado o nuevo), con el icono del `.exe`: cambiar solo esta
+- [x] **Aviso de preset al abrir una app** (juego configurado o nuevo), con el icono del `.exe`: cambiar solo esta
       vez o guardar como regla; temporal, desactivable por app o del todo, en la esquina elegida, sin quitar el foco.
       Sale **una vez por inicio del proceso** (nuevo PID de ese exe), no en cada cambio de foco ni al alternar con Alt+Tab.
-- [ ] **Aviso de audífono nuevo** (USB o Bluetooth): en Bluetooth la salida estéreo (no la de manos libres);
+- [x] **Aviso de audífono nuevo** (USB o Bluetooth): en Bluetooth la salida estéreo (no la de manos libres);
       «Configurar» abre Audífonos con ese dispositivo elegido. Antes, medir qué tipo (form factor) informan los
       dispositivos reales (CM720, dongle Arctis, Bluetooth): muchos USB dicen «Speakers». Si el filtro no es fiable,
       avisar por toda salida nueva excepto pantallas (HDMI/DisplayPort), con «No es un audífono» para silenciarla.
+- [x] Decisiones de la entrega: el aviso de preset es solo para juegos (nunca chat, música, navegadores ni sistema,
+      aunque tengan regla); un juego nuevo se detecta por ventana sin bordes que cubre el monitor; no avisa de apps
+      ya abiertas al iniciar EqDual. Medido: CM720 y Arctis informan «audífonos» por USB, pantallas «audio de
+      pantalla» por HDAUDIO y lo virtual (Sonar, Steam) por ROOT, así que se avisa por salidas externas (USB o
+      Bluetooth estéreo) que no sean pantallas, una vez por aparato y por sesión. «Configurar» registra el audífono
+      con corrección vacía y lo deja activo (el editor completo llega en la 5.3). En Bluetooth, el micrófono de manos
+      libres nunca se pone como predeterminado. Pendiente para la 5.3: elegir el micrófono de audífonos con nombre
+      genérico («USB Audio Device»).
 
 #### 5.3 — Editor de EQ y audífonos · `v0.7.0`
 - [ ] **Editor de EQ**: bandas con la curva en vivo, preamp automático, comparar con Plano y presets de uso propios.
