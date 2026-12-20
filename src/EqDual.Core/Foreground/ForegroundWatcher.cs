@@ -72,7 +72,9 @@ public sealed class ForegroundWatcher : IDisposable
         if (hwnd == IntPtr.Zero) return null;
         Native.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0 || ProcessInfo.ExePath(pid) is not { } path) return null;
-        var frame = IntPtr.Zero;
+        // Respaldo si el proceso no tiene ventana principal con título: la ventana raíz de la que tiene el foco
+        // (si es un diálogo, la ventana que lo abrió; nunca el título del propio diálogo)
+        var frame = Native.GetAncestor(hwnd, Native.GaRootOwner);
 
         // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
         // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
@@ -82,7 +84,7 @@ public sealed class ForegroundWatcher : IDisposable
         {
             path = appPath;
             pid = appPid; // el título debe salir de la app, no del host compartido
-            frame = hwnd; // ...salvo que la app no tenga ventana propia: entonces el del marco
+            frame = hwnd; // ...salvo que la app no tenga ventana propia: entonces el del marco que la contiene
         }
         return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid, frame));
     }
@@ -191,6 +193,10 @@ public sealed class ForegroundWatcher : IDisposable
     {
         public const uint ProcessQueryLimitedInformation = 0x1000, StillActive = 259;
         public const int ErrorAccessDenied = 5;
+        public const uint GaRootOwner = 3;
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
