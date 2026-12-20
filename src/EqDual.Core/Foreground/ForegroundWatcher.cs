@@ -97,15 +97,18 @@ public sealed class ForegroundWatcher : IDisposable
     }
 
     /// <summary>
-    /// Si la ventana en primer plano es de ese proceso y cubre todo su monitor (juegos en pantalla completa o sin
-    /// bordes, y también videos o navegadores en pantalla completa).
+    /// Si la ventana en primer plano es de ese proceso, sin barra de título ni maximizada, y cubre todo su monitor:
+    /// juegos en pantalla completa o sin bordes. Una ventana normal maximizada no cuenta (con la barra de tareas
+    /// oculta también cubre el monitor). Videos o presentaciones a pantalla completa sí pueden contar.
     /// </summary>
     public static bool IsForegroundFullscreen(uint pid)
     {
         var hwnd = Native.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return false;
         Native.GetWindowThreadProcessId(hwnd, out var owner);
-        if (owner != pid || !Native.GetWindowRect(hwnd, out var r)) return false;
+        if (owner != pid || Native.IsZoomed(hwnd)) return false;
+        if ((Native.GetWindowLong(hwnd, Native.GwlStyle) & Native.WsCaption) == Native.WsCaption) return false;
+        if (!Native.GetWindowRect(hwnd, out var r)) return false;
         var info = new Native.MonitorInfo { Size = Marshal.SizeOf<Native.MonitorInfo>() };
         if (!Native.GetMonitorInfo(Native.MonitorFromWindow(hwnd, Native.MonitorDefaultToNearest), ref info)) return false;
         var m = info.Monitor;
@@ -137,6 +140,21 @@ public sealed class ForegroundWatcher : IDisposable
         // mucho una vez por cada apertura de la app
         WindowNames[path] = (title, pid.Value);
         return title;
+    }
+
+    /// <summary>Cuándo se inició el proceso, o <c>null</c> si no se puede saber (p. ej. sin acceso).</summary>
+    public static DateTime? StartTime(uint pid)
+    {
+        var handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            return Native.GetProcessTimes(handle, out var created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created) : null;
+        }
+        finally
+        {
+            Native.CloseHandle(handle);
+        }
     }
 
     /// <summary>
@@ -281,6 +299,17 @@ public sealed class ForegroundWatcher : IDisposable
         public const int ErrorAccessDenied = 5;
         public const uint GaRootOwner = 3;
         public const uint MonitorDefaultToNearest = 2;
+        public const int GwlStyle = -16;
+        public const int WsCaption = 0x00C00000;
+
+        [DllImport("user32.dll")]
+        public static extern bool IsZoomed(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
 
         [StructLayout(LayoutKind.Sequential)]
         public struct Rect { public int Left, Top, Right, Bottom; }

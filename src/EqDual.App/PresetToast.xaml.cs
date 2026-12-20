@@ -145,11 +145,15 @@ public sealed partial class PresetToast : Window
     /// <summary>Esquina inferior elegida del área de trabajo del monitor de la ventana activa (en píxeles reales).</summary>
     private void Place(string corner)
     {
-        UpdateLayout();
         var hwnd = new WindowInteropHelper(this).Handle;
         var monitor = MonitorFromWindow(GetForegroundWindow(), MonitorDefaultToPrimary);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(monitor, ref info) || !GetWindowRect(hwnd, out var r)) return;
+        if (!GetMonitorInfo(monitor, ref info)) return;
+        // Primero al monitor de destino: si tiene otra escala, Windows cambia el tamaño de la ventana al llegar
+        // (y WPF lo aplica al momento); recién entonces se mide para colocarla en la esquina
+        SetWindowPos(hwnd, HwndTopmost, info.Work.Left, info.Work.Top, 0, 0, SwpNoSize | SwpNoActivate);
+        UpdateLayout();
+        if (!GetWindowRect(hwnd, out var r)) return;
         var w = r.Right - r.Left;
         var h = r.Bottom - r.Top;
         var gap = (int)(4 * VisualTreeHelper.GetDpi(this).DpiScaleX); // la tarjeta ya tiene 12 px de margen para la sombra

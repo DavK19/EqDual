@@ -51,6 +51,7 @@ public sealed class AppHost : IDisposable
     private readonly ChatMixService _chatMix;
     private readonly Timer _chatMixSave;
     private readonly PresetNoticeTracker _noticed = new(ForegroundWatcher.IsAlive);
+    private readonly DateTime _startedUtc = DateTime.UtcNow; // los procesos ya abiertos al iniciar EqDual no avisan
     private readonly Timer _noticeCheck;
     private ForegroundApp? _noticeCandidate; // app sin regla que puede pasar a pantalla completa (juego cargando)
     private int _noticeChecks;
@@ -426,6 +427,13 @@ public sealed class AppHost : IDisposable
     {
         _noticeCandidate = null;
         if (app is null || app.ProcessId == 0 || _noticed.WasNotified(app.Exe, app.ProcessId)) return null;
+        // El aviso es «al abrir»: una app que ya estaba abierta cuando arrancó EqDual (reinicio, actualización) no
+        // avisa. Si no se puede leer su inicio (sin acceso), se avisa
+        if (ForegroundWatcher.StartTime(app.ProcessId) is { } started && started < _startedUtc)
+        {
+            _noticed.MarkNotified(app.Exe, app.ProcessId);
+            return null;
+        }
         var hasRule = _settings.AppRules.ContainsKey(app.Exe);
         var notGames = _settings.ChatProcesses.Concat(_settings.MediaProcesses).Concat(_settings.IgnoredProcesses).ToList();
         var kind = PresetNoticePolicy.Decide(app.Exe, hasRule, ForegroundWatcher.IsForegroundFullscreen(app.ProcessId),
