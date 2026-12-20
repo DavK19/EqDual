@@ -142,6 +142,8 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
       agregar desde apps recientes o buscando el .exe) y Opciones. Se descarta al cerrarla.
 - [x] Indicador en pantalla del ChatMix (sin tomar el foco ni recibir clics).
 - [x] Abrir EqDual.exe con la app ya corriendo abre su ventana.
+- [x] Indicador verificado en juego por el usuario sin perder el foco (2026-12-19).
+- [x] Cerrada como `v0.4.0` (2026-12-19). El aspecto de la ventana y del indicador se rediseña en la Fase 5.
 - [x] Arranque con Windows (`HKCU\...\Run`) — hecho en la Fase 1.
 - [x] Publicación: ejecutable único (4,1 MB), dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
 - [x] RAM medida (2026-12-19, AMD + 16 núcleos):

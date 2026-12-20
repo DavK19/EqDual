@@ -3,7 +3,7 @@
 Interfaz ligera para **Equalizer APO** en Windows: corrección automática por audífono,
 presets por aplicación y ChatMix (Discord ↔ juego) sin dispositivos virtuales ni latencia.
 
-> Estado: en desarrollo (Fase 3). Ver el [plan de implementación](docs/PLAN.md).
+> Estado: en desarrollo (Fase 4 cerrada; siguiente: Fase 5). Ver el [plan de implementación](docs/PLAN.md).
 
 ## Requisitos
 
