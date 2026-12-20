@@ -27,7 +27,11 @@ public sealed record AppOptions(
     int ChatMixStep,
     bool ShowChatMixOsd);
 
-public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp, int ChatMix);
+public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp, int ChatMix)
+{
+    /// <summary>Todos los audífonos configurados conectados (para elegir el activo si hay más de uno).</summary>
+    public IReadOnlyList<HeadphoneMatch> Connected { get; init; } = [];
+}
 
 /// <summary>
 /// Orquesta los servicios: audífono conectado → salida/micrófono predeterminados y corrección;
@@ -48,6 +52,7 @@ public sealed class AppHost : IDisposable
     private string? _appliedOutputId;
     private string? _appliedMicId;
     private HeadphoneMatch? _headphone;
+    private IReadOnlyList<HeadphoneMatch> _connected = [];
     private string _usePreset;
     private ForegroundApp? _presetApp;
     private string? _manualPreset;
@@ -489,9 +494,11 @@ public sealed class AppHost : IDisposable
         lock (_gate)
         {
             HeadphoneMatch? match;
+            IReadOnlyList<HeadphoneMatch> connected;
             try
             {
-                match = HeadphoneSelector.Select(_devices.GetActiveDevices(), _settings.Headphones, _settings.ExcludePatterns);
+                connected = HeadphoneSelector.SelectAll(_devices.GetActiveDevices(), _settings.Headphones, _settings.ExcludePatterns);
+                match = connected.FirstOrDefault(m => m.Profile.Name == _settings.PreferredHeadphone) ?? connected.FirstOrDefault();
             }
             catch (Exception ex)
             {
@@ -500,6 +507,8 @@ public sealed class AppHost : IDisposable
             }
 
             _headphone = match;
+            var connectedChanged = !connected.Select(m => m.Profile.Name).SequenceEqual(_connected.Select(m => m.Profile.Name));
+            _connected = connected;
             var headphoneChanged = match?.Profile.Name != _lastHeadphone;
             _lastHeadphone = match?.Profile.Name;
 
@@ -523,12 +532,46 @@ public sealed class AppHost : IDisposable
                     _appliedMicId = mic.Id;
             }
 
-            if (!headphoneChanged) return;
+            if (!headphoneChanged && !connectedChanged) return;
         }
         RaiseStateChanged();
     }
 
-    private AppState Snapshot() => new(_headphone, _usePreset, _presetApp, _manualPreset is not null, _lastApp, _chatMix.Value);
+    /// <summary>Si la barra lateral de la ventana está minimizada.</summary>
+    public bool SidebarCollapsed
+    {
+        get { lock (_gate) return _settings.SidebarCollapsed; }
+        set
+        {
+            lock (_gate)
+            {
+                if (_settings.SidebarCollapsed == value) return;
+                _settings.SidebarCollapsed = value;
+                _store.TryUpdate(s => s.SidebarCollapsed = value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Elige el audífono activo cuando hay varios conectados: pasa a ser la salida y el micrófono predeterminados
+    /// (si esa opción está activa) y su corrección se aplica. La elección se recuerda.
+    /// </summary>
+    public void SetActiveHeadphone(string profileName)
+    {
+        lock (_gate)
+        {
+            if (_settings.PreferredHeadphone == profileName) return;
+            _settings.PreferredHeadphone = profileName;
+            _store.TryUpdate(s => s.PreferredHeadphone = profileName);
+            Log.Info($"Audífono elegido: {profileName}");
+        }
+        RefreshDevices();
+    }
+
+    private AppState Snapshot() => new(_headphone, _usePreset, _presetApp, _manualPreset is not null, _lastApp, _chatMix.Value)
+    {
+        Connected = _connected,
+    };
 
     private void RaiseStateChanged()
     {

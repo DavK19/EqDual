@@ -8,20 +8,31 @@ public sealed record HeadphoneMatch(HeadphoneProfile Profile, AudioDevice Output
 public static class HeadphoneSelector
 {
     /// <summary>
-    /// Devuelve el primer audífono configurado (en orden de prioridad) que tenga una salida conectada,
-    /// o <c>null</c> si no hay ninguno.
+    /// Devuelve el audífono activo: el elegido por el usuario si está conectado; si no, el primero configurado
+    /// (en orden de prioridad) que tenga una salida conectada, o <c>null</c> si no hay ninguno.
     /// </summary>
+    /// <param name="preferred">Nombre del audífono elegido a mano, o <c>null</c> para usar la prioridad.</param>
     public static HeadphoneMatch? Select(
+        IReadOnlyList<AudioDevice> devices, IReadOnlyList<HeadphoneProfile> profiles, IReadOnlyList<string> excludePatterns,
+        string? preferred = null)
+    {
+        var connected = SelectAll(devices, profiles, excludePatterns);
+        return connected.FirstOrDefault(m => m.Profile.Name == preferred) ?? connected.FirstOrDefault();
+    }
+
+    /// <summary>Todos los audífonos configurados que tienen una salida conectada, en orden de prioridad.</summary>
+    public static IReadOnlyList<HeadphoneMatch> SelectAll(
         IReadOnlyList<AudioDevice> devices, IReadOnlyList<HeadphoneProfile> profiles, IReadOnlyList<string> excludePatterns)
     {
+        var result = new List<HeadphoneMatch>();
         foreach (var profile in profiles)
         {
             var output = Find(devices, DeviceFlow.Playback, profile.DevicePattern, excludePatterns);
             if (output is null) continue;
             var mic = Find(devices, DeviceFlow.Recording, profile.DevicePattern, excludePatterns);
-            return new HeadphoneMatch(profile, output, mic);
+            result.Add(new HeadphoneMatch(profile, output, mic));
         }
-        return null;
+        return result;
     }
 
     private static AudioDevice? Find(

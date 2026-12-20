@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+
 using EqDual.Core;
 using EqDual.Core.ChatMix;
 using EqDual.Core.Settings;
@@ -96,6 +97,7 @@ public partial class MainWindow : Window
         ThemeCombo.ItemsSource = ThemeOptions.Select(o => o.Label).ToList();
         AnimationsCombo.ItemsSource = AnimationOptions.Select(o => o.Label).ToList();
         ApplyAppearance(host.Appearance);
+        ApplySidebar(host.SidebarCollapsed);
         NavList.SelectedIndex = 0;
         LoadOptions();
         RefreshLists();
@@ -116,8 +118,22 @@ public partial class MainWindow : Window
         {
             SideHeadphone.Text = s.Headphone?.Profile.Name ?? "Sin audífono";
             SideStatus.Text = s.Headphone is null ? "○ Desconectado" : $"● Conectado · {s.Headphone.Output.Name}";
-            SideStatus.SetResourceReference(ForegroundProperty,
-                s.Headphone is null ? "TextFillColorSecondaryBrush" : "EqAccentBrush");
+            var statusBrush = s.Headphone is null ? "EqTextDimBrush" : "EqAccentBrush";
+            SideStatus.SetResourceReference(ForegroundProperty, statusBrush);
+            HeadphoneDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, statusBrush);
+            HeadphoneCard.ToolTip = s.Headphone is null ? "Sin audífono conectado" : $"{s.Headphone.Profile.Name}\n{s.Headphone.Output.Name}";
+
+            // Con más de un audífono conectado se elige el activo en la tarjeta
+            var several = s.Connected.Count > 1;
+            HeadphoneCombo.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
+            SideHeadphone.Visibility = several ? Visibility.Collapsed : Visibility.Visible;
+            if (several)
+            {
+                var names = s.Connected.Select(m => m.Profile.Name).ToList();
+                if (HeadphoneCombo.ItemsSource is not List<string> current || !current.SequenceEqual(names))
+                    HeadphoneCombo.ItemsSource = names;
+                HeadphoneCombo.SelectedItem = s.Headphone?.Profile.Name;
+            }
             var origen = s.IsManual ? "fijado a mano" : s.App is null ? "por defecto" : $"por {s.App.DisplayName}";
             PresetText.Text = $"Volumen de cada canal y de cada app. Preset activo: {s.UsePreset} ({origen}).";
             PresetCombo.SelectedItem = s.IsManual ? s.UsePreset : Automatic;
@@ -182,6 +198,33 @@ public partial class MainWindow : Window
         AutostartCheck.IsChecked = state == AutostartState.On;
         AutostartCheck.IsEnabled = state != AutostartState.OtherCopy;
         AutostartCheck.Content = state == AutostartState.OtherCopy ? "Iniciar con Windows (registrada otra copia)" : "Iniciar con Windows";
+    }
+
+    private void HeadphoneCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_updating && HeadphoneCombo.SelectedItem is string name) _host.SetActiveHeadphone(name);
+    }
+
+    private void Collapse_Click(object sender, RoutedEventArgs e)
+    {
+        var collapsed = !_host.SidebarCollapsed;
+        _host.SidebarCollapsed = collapsed;
+        ApplySidebar(collapsed);
+    }
+
+    /// <summary>Barra lateral completa (220 px) o minimizada a solo iconos.</summary>
+    private void ApplySidebar(bool collapsed)
+    {
+        SidebarColumn.Width = new GridLength(collapsed ? 68 : 220);
+        Resources["EqNavLabels"] = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        LogoImage.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        HeadphoneFull.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        HeadphoneDot.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
+        HeadphoneCard.Padding = new Thickness(collapsed ? 6 : 12, 12, collapsed ? 6 : 12, 12);
+        CollapseIcon.Data = Geometry.Parse(collapsed ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6");
+        CollapseButton.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        System.Windows.Automation.AutomationProperties.SetName(CollapseButton, collapsed ? "Expandir barra lateral" : "Minimizar barra lateral");
+        foreach (ListBoxItem item in NavList.Items) item.ToolTip = collapsed ? item.Content : null;
     }
 
     private void OnMixerChanged() => Dispatcher.BeginInvoke(RefreshMixer);

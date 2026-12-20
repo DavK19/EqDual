@@ -170,6 +170,15 @@ internal sealed class TrayIcon : IDisposable
         var preset = $"Preset: {s.UsePreset}{(origen is null ? "" : $" ({origen})")}";
         var chatMix = $"ChatMix: {ChatMixText(s.ChatMix)}";
         _estadoAudifono.Header = audifono;
+        // Con varios audífonos conectados, el estado pasa a ser un submenú para elegir el activo
+        _estadoAudifono.Items.Clear();
+        _estadoAudifono.IsEnabled = s.Connected.Count > 1;
+        if (s.Connected.Count > 1)
+            foreach (var m in s.Connected)
+            {
+                var name = m.Profile.Name;
+                _estadoAudifono.Items.Add(Check(name, s.Headphone?.Profile.Name == name, () => _host.SetActiveHeadphone(name)));
+            }
         _estadoPreset.Header = preset;
         _chatMixLabel.Header = chatMix;
         _updatingSlider = true;

@@ -47,6 +47,12 @@ public sealed class AppSettings
     /// <summary>Procesos del lado "chat" del ChatMix; todo lo demás es el lado "juego".</summary>
     public List<string> ChatProcesses { get; set; } = ["Discord.exe"];
 
+    /// <summary>Barra lateral de la ventana minimizada (solo iconos).</summary>
+    public bool SidebarCollapsed { get; set; }
+
+    /// <summary>Audífono elegido a mano cuando hay varios conectados (si no está conectado, rige la prioridad).</summary>
+    public string? PreferredHeadphone { get; set; }
+
     /// <summary>Procesos del canal Media del mezclador (música, navegadores, video); el resto que no es chat es Juego.</summary>
     public List<string> MediaProcesses { get; set; } =
         ["Spotify.exe", "msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vlc.exe", "Music.UI.exe"];

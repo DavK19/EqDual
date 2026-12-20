@@ -95,6 +95,55 @@
             </Setter>
         </Style>
 
+        <!-- Desplazamiento de las tarjetas: barra fina en su propio carril (no se dibuja encima de los bloques) -->
+        <Style x:Key="EqScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="6" />
+            <Setter Property="MinWidth" Value="6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border x:Name="Bar" CornerRadius="3" Background="{DynamicResource EqTrackBrush}" />
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource EqTextDimBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="EqScroll" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ScrollContentPresenter CanContentScroll="{TemplateBinding CanContentScroll}" />
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Style="{StaticResource EqScrollBar}" Margin="8,0,0,0"
+                                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Value="{TemplateBinding VerticalOffset}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Barra lateral -->
         <Style x:Key="NavItem" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand" />
@@ -107,7 +156,7 @@
                                 <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="18" Height="18" Stretch="Uniform"
                                       Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8" StrokeLineJoin="Round"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" />
+                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{DynamicResource EqNavLabels}" />
                             </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -154,7 +203,7 @@
                     <TextBlock DockPanel.Dock="Top" Text="Apps en este canal" Style="{StaticResource Small}" Margin="0,0,0,8" />
                     <Grid>
                         <TextBlock Text="Ninguna app sonando" Style="{StaticResource Hint}" Margin="0" Visibility="{Binding EmptyVisibility}" />
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer Style="{StaticResource EqScroll}">
                             <ItemsControl ItemsSource="{Binding Apps}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -189,25 +238,39 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="220" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- Barra lateral -->
         <Border Background="{DynamicResource EqSidebarBrush}" BorderBrush="{DynamicResource EqDividerBrush}" BorderThickness="0,0,1,0">
             <DockPanel Margin="12,16">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,18">
+                <DockPanel DockPanel.Dock="Top" Margin="8,0,0,18">
+                    <!-- Minimizar o expandir la barra lateral -->
+                    <Button x:Name="CollapseButton" DockPanel.Dock="Right" Click="Collapse_Click" Padding="6" Cursor="Hand"
+                            Background="Transparent" BorderThickness="0" AutomationProperties.Name="Minimizar barra lateral">
+                        <Path x:Name="CollapseIcon" Data="M15 6l-6 6 6 6" Width="16" Height="16" Stretch="Uniform"
+                              Stroke="{DynamicResource EqTextDimBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Button>
                     <Image x:Name="LogoImage" Width="26" Height="26" />
-                    <TextBlock Text="EqDual" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" />
-                </StackPanel>
+                    <TextBlock Text="EqDual" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"
+                               Visibility="{DynamicResource EqNavLabels}" />
+                </DockPanel>
 
-                <Border DockPanel.Dock="Bottom" Background="{DynamicResource EqHoverBrush}" BorderBrush="{DynamicResource EqBorderBrush}"
+                <!-- Audífono activo: con varios conectados, se elige aquí -->
+                <Border x:Name="HeadphoneCard" DockPanel.Dock="Bottom" Background="{DynamicResource EqHoverBrush}" BorderBrush="{DynamicResource EqBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="12">
-                    <StackPanel>
-                        <TextBlock Text="Audífono activo" Style="{StaticResource Small}" />
-                        <TextBlock x:Name="SideHeadphone" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SideStatus" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <Grid>
+                        <StackPanel x:Name="HeadphoneFull">
+                            <TextBlock Text="Audífono activo" Style="{StaticResource Small}" />
+                            <TextBlock x:Name="SideHeadphone" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                            <ComboBox x:Name="HeadphoneCombo" Margin="0,6,0,0" Visibility="Collapsed" SelectionChanged="HeadphoneCombo_SelectionChanged"
+                                      AutomationProperties.Name="Audífono activo" />
+                            <TextBlock x:Name="SideStatus" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <!-- Minimizada: solo el punto de estado (detalle en el tooltip) -->
+                        <Ellipse x:Name="HeadphoneDot" Width="10" Height="10" Visibility="Collapsed" HorizontalAlignment="Center" />
+                    </Grid>
                 </Border>
 
                 <ListBox x:Name="NavList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}"
