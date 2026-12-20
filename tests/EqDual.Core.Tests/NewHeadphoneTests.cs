@@ -41,5 +41,10 @@ public class NewHeadphoneTests
         var output = Assert.Single(found);
         Assert.Equal("b", output.Device.Id);
         Assert.Equal(["a", "b"], output.OutputIds);
+
+        // Descartado el aparato, ninguna de sus salidas vuelve a avisar (aunque aparezca otra más tarde)
+        var later = Output("c", "Línea (Moondrop Dawn Pro)", FormFactor.LineLevel);
+        Assert.Empty(NewHeadphoneDetector.Find(new HashSet<string>(), [later], Profiles, [],
+            new HeadphoneNotice(output.Device, output.OutputIds).DismissKeys.ToList()));
     }
 }

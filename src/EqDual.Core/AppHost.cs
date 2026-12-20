@@ -705,12 +705,13 @@ public sealed class AppHost : IDisposable
     /// Si el aviso de esa salida sigue valiendo: conectada, sin configurar, no descartada y con los avisos activos
     /// (un aviso en cola puede quedar viejo mientras se muestra el anterior).
     /// </summary>
-    public bool IsUnconfiguredOutput(AudioDevice device)
+    public bool IsUnconfiguredOutput(HeadphoneNotice notice)
     {
+        var device = notice.Device;
         lock (_gate)
             return _settings.HeadphoneNotices
-                && _activeOutputs?.Contains(device.Id) == true
-                && !_settings.DismissedOutputs.Contains(device.Id, StringComparer.OrdinalIgnoreCase)
+                && notice.OutputIds.Append(device.Id).Any(id => _activeOutputs?.Contains(id) == true) // queda alguna salida del aparato
+                && !NewHeadphoneDetector.IsDismissed(device, _settings.DismissedOutputs)
                 && !_settings.Headphones.Any(h => !string.IsNullOrWhiteSpace(h.DevicePattern)
                     && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase));
     }
@@ -720,12 +721,17 @@ public sealed class AppHost : IDisposable
     {
         lock (_gate)
         {
-            var list = _settings.DismissedOutputs.Concat(notice.OutputIds).Append(notice.Device.Id)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            _settings.DismissedOutputs = list;
-            _store.TryUpdate(s => s.DismissedOutputs = list);
+            DismissDevice(notice);
             Log.Info($"No es un audífono: {notice.Device.Name}");
         }
+    }
+
+    /// <summary>Guarda el aparato (y sus salidas) para no volver a avisar. Se llama con el candado tomado.</summary>
+    private void DismissDevice(HeadphoneNotice notice)
+    {
+        var list = _settings.DismissedOutputs.Concat(notice.DismissKeys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _settings.DismissedOutputs = list;
+        _store.TryUpdate(s => s.DismissedOutputs = list);
     }
 
     /// <summary>Audífonos configurados, en orden de prioridad.</summary>
@@ -740,11 +746,14 @@ public sealed class AppHost : IDisposable
     /// de uso. Pasa a ser el audífono activo.
     /// </summary>
     /// <returns>El audífono registrado y si se agregó (falso si ya había uno que reconoce esa salida).</returns>
-    public (HeadphoneProfile Profile, bool Added) AddHeadphone(AudioDevice device)
+    public (HeadphoneProfile Profile, bool Added) AddHeadphone(HeadphoneNotice notice)
     {
+        var device = notice.Device;
         HeadphoneProfile profile;
         lock (_gate)
         {
+            // Las otras salidas del aparato (Altavoces junto a Auriculares) no deben avisar como si fuera otro
+            DismissDevice(notice);
             // Ya reconocido (p. ej. se configuró desde otro aviso de la cola): no se duplica
             if (_settings.Headphones.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h.DevicePattern)
                     && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase)) is { } known)

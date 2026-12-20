@@ -11,6 +11,11 @@ public sealed record NewOutput(AudioDevice Device, IReadOnlyList<string> OutputI
 public sealed record HeadphoneNotice(AudioDevice Device, IReadOnlyList<string> OutputIds)
 {
     public bool IsBluetooth => Device.Enumerator.StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Lo que se guarda para no volver a avisar: el aparato entero si se conoce, y sus salidas.</summary>
+    public IEnumerable<string> DismissKeys =>
+        (string.IsNullOrEmpty(Device.ContainerId) ? [] : new[] { NewHeadphoneDetector.ContainerKey(Device.ContainerId) })
+            .Concat(OutputIds).Append(Device.Id);
 }
 
 /// <summary>
@@ -23,6 +28,14 @@ public static class NewHeadphoneDetector
 {
     private static readonly string[] External = ["USB", "BTHENUM", "BTHLEDEVICE", "BTHLE"];
 
+    /// <summary>Clave de un aparato entero en la lista de descartados (además de ids de salidas sueltas).</summary>
+    public static string ContainerKey(string containerId) => $"container:{containerId}";
+
+    /// <summary>Si la salida está descartada, por sí misma o por ser de un aparato descartado.</summary>
+    public static bool IsDismissed(AudioDevice d, IReadOnlyList<string> dismissed) =>
+        dismissed.Contains(d.Id, StringComparer.OrdinalIgnoreCase)
+        || (!string.IsNullOrEmpty(d.ContainerId) && dismissed.Contains(ContainerKey(d.ContainerId), StringComparer.OrdinalIgnoreCase));
+
     public static IReadOnlyList<NewOutput> Find(
         IReadOnlySet<string> previouslyActive, IReadOnlyList<AudioDevice> devices,
         IReadOnlyList<HeadphoneProfile> profiles, IReadOnlyList<string> excludePatterns, IReadOnlyList<string> dismissed) =>
@@ -31,7 +44,7 @@ public static class NewHeadphoneDetector
                 && !previouslyActive.Contains(d.Id)
                 && External.Any(e => d.Enumerator.Equals(e, StringComparison.OrdinalIgnoreCase))
                 && d.FormFactor != FormFactor.DigitalAudioDisplay
-                && !dismissed.Contains(d.Id, StringComparer.OrdinalIgnoreCase)
+                && !IsDismissed(d, dismissed)
                 && !profiles.Any(p => Contains(d.Name, p.DevicePattern))
                 && !excludePatterns.Any(x => Contains(d.Name, x)))
             // Un mismo aparato puede traer varias salidas (Altavoces y Auriculares del mismo DAC): un aviso por

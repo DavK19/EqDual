@@ -34,7 +34,7 @@ public sealed partial class HeadphoneToast : ToastWindow
         // Con un aviso a la vista, el nuevo espera su turno (así los botones nunca actúan sobre otro aparato)
         if (IsShowingToast)
         {
-            if (_notice?.Device.Id != notice.Device.Id && _pending.All(p => p.Device.Id != notice.Device.Id)) _pending.Enqueue(notice);
+            if (!SameDevice(_notice, notice) && !_pending.Any(p => SameDevice(p, notice))) _pending.Enqueue(notice);
             return;
         }
         _notice = notice;
@@ -47,12 +47,16 @@ public sealed partial class HeadphoneToast : ToastWindow
         ShowToast(Card, corner, TimeSpan.FromSeconds(20), animate);
     }
 
+    private static bool SameDevice(HeadphoneNotice? a, HeadphoneNotice b) =>
+        a is not null && (a.Device.Id == b.Device.Id
+            || (!string.IsNullOrEmpty(a.Device.ContainerId) && a.Device.ContainerId == b.Device.ContainerId));
+
     protected override void OnDismissed()
     {
         // El siguiente de la cola, si sigue valiendo (pudo desconectarse o configurarse mientras tanto)
         while (_pending.TryDequeue(out var next))
         {
-            if (!_host.IsUnconfiguredOutput(next.Device)) continue;
+            if (!_host.IsUnconfiguredOutput(next)) continue;
             ShowNotice(next, _look.Corner, _look.Accent, _look.Animate);
             return;
         }
@@ -63,7 +67,7 @@ public sealed partial class HeadphoneToast : ToastWindow
         var notice = _notice;
         Dismiss();
         if (notice is null) return;
-        var (profile, added) = _host.AddHeadphone(notice.Device);
+        var (profile, added) = _host.AddHeadphone(notice);
         _configure(profile.Name, added);
     }
 
