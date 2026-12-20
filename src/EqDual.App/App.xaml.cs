@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using EqDual.Core;
 using EqDual.Core.Settings;
@@ -24,6 +25,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Herramienta de desarrollo: genera el .ico del ejecutable a partir del mismo dibujo (ver docs)
+        if (e.Args is ["--write-icon", var iconPath])
+        {
+            File.WriteAllBytes(iconPath, AppIcon.RenderIco(AppIcon.Parse(Appearance.DefaultAccent), true, 16, 24, 32, 48, 64, 256));
+            Shutdown();
+            return;
+        }
 
         // Una sola instancia: si ya hay una corriendo, se le pide que abra su ventana y esta se cierra
         _singleInstance = new Mutex(true, @"Local\EqDual", out var isFirst);
@@ -73,6 +82,8 @@ public partial class App : Application
             // Se crea en el hilo de la interfaz: el detector de primer plano necesita su bucle de mensajes
             var host = new AppHost(settings, store);
             _host = host;
+            // Tema Fluent desde el arranque: los estilos de las ventanas se resuelven al crearlas
+            ThemeMode = UiTheme.IsDark(host.Appearance) ? ThemeMode.Dark : ThemeMode.Light;
 
             var messages = new MessageWindow();
             _messages = messages;

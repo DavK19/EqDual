@@ -59,6 +59,9 @@ public sealed class AppHost : IDisposable
     /// <summary>Se lanza (en un hilo del sistema) cuando cambia algo visible del estado.</summary>
     public event Action<AppState>? StateChanged;
 
+    /// <summary>Apareció una app sonando: el mezclador puede refrescarse.</summary>
+    public event Action? MixerChanged;
+
     /// <summary>Cambió la apariencia (color de resalte, tema o animaciones).</summary>
     public event Action<Appearance>? AppearanceChanged;
 
@@ -72,7 +75,9 @@ public sealed class AppHost : IDisposable
         _devices.DevicesChanged += OnDevicesChanged;
         _foreground = new ForegroundWatcher();
         _foreground.ForegroundChanged += OnForegroundChanged;
-        _chatMix = new ChatMixService(settings.ChatProcesses, settings.ChatMixValue);
+        _chatMix = new ChatMixService(settings.ChatProcesses, settings.ChatMixValue,
+            mediaProcesses: settings.MediaProcesses, channelVolumes: ChannelVolumesOf(settings));
+        _chatMix.SessionsChanged += () => MixerChanged?.Invoke();
         // El valor se guarda un rato después del último cambio (girar la perilla genera muchos pasos seguidos)
         _chatMixSave = new Timer(_ => SaveChatMix());
     }
@@ -237,6 +242,48 @@ public sealed class AppHost : IDisposable
         RaiseStateChanged();
     }
 
+    /// <summary>Apps que están sonando, con su nivel propio y su canal.</summary>
+    public Task<IReadOnlyList<MixerApp>> GetMixerAppsAsync() => _chatMix.GetAppsAsync();
+
+    /// <summary>Nivel propio de una app (0–100).</summary>
+    public void SetAppVolume(string exe, int volume) => _chatMix.SetAppVolume(exe, Math.Clamp(volume, 0, 100) / 100f);
+
+    /// <summary>Volumen de cada canal (0–100).</summary>
+    public IReadOnlyDictionary<MixerChannel, int> ChannelVolumes
+    {
+        get { lock (_gate) return ChannelVolumesOf(_settings); }
+    }
+
+    /// <summary>Fija el volumen de un canal (0–100); se guarda poco después, como el ChatMix.</summary>
+    public void SetChannelVolume(MixerChannel channel, int volume)
+    {
+        volume = Math.Clamp(volume, 0, 100);
+        lock (_gate) _settings.ChannelVolumes[channel.ToString()] = volume;
+        _chatMix.SetChannelVolume(channel, volume);
+        _chatMixSave.Change(TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Mueve una app a otro canal (cambia las listas de chat y media) y vuelve a aplicar.</summary>
+    public void MoveAppToChannel(string exe, MixerChannel channel)
+    {
+        List<string> chat, media;
+        lock (_gate)
+        {
+            chat = _settings.ChatProcesses.Where(p => !p.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            media = _settings.MediaProcesses.Where(p => !p.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (channel == MixerChannel.Chat) chat.Add(exe);
+            if (channel == MixerChannel.Media) media.Add(exe);
+            _store.TryUpdate(s => (s.ChatProcesses, s.MediaProcesses) = (chat, media));
+            (_settings.ChatProcesses, _settings.MediaProcesses) = (chat, media);
+        }
+        _chatMix.SetChatProcesses(chat);
+        _chatMix.SetMediaProcesses(media);
+        Log.Info($"{exe} pasa al canal {channel}");
+    }
+
+    private static Dictionary<MixerChannel, int> ChannelVolumesOf(AppSettings s) =>
+        Enum.GetValues<MixerChannel>().ToDictionary(c => c, c => s.ChannelVolumes.TryGetValue(c.ToString(), out var v) ? v : 100);
+
     /// <summary>Mueve el ChatMix un paso: positivo hacia el juego, negativo hacia el chat.</summary>
     public void NudgeChatMix(int steps) => SetChatMix(_chatMix.Value + steps * _settings.ChatMixStep);
 
@@ -245,7 +292,9 @@ public sealed class AppHost : IDisposable
         try
         {
             var value = _chatMix.Value;
-            if (_store.TryUpdate(s => s.ChatMixValue = value) is not null) _settings.ChatMixValue = value;
+            Dictionary<string, int> channels;
+            lock (_gate) channels = new(_settings.ChannelVolumes, StringComparer.OrdinalIgnoreCase);
+            if (_store.TryUpdate(s => (s.ChatMixValue, s.ChannelVolumes) = (value, channels)) is not null) _settings.ChatMixValue = value;
         }
         catch (Exception ex)
         {

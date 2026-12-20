@@ -94,6 +94,14 @@ internal static class AppIcon
         return ms.ToArray();
     }
 
+    /// <summary>Imagen WPF a partir de un .ico (para el icono de una ventana).</summary>
+    public static BitmapFrame ToImage(byte[] ico)
+    {
+        var decoder = new IconBitmapDecoder(new MemoryStream(ico), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        // La ventana elige sola el tamaño adecuado si recibe el marco más grande
+        return decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
+    }
+
     public static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 
     private static SolidColorBrush Brush(Color c)

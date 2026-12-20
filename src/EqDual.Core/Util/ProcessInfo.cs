@@ -3,7 +3,7 @@ using System.Text;
 
 namespace EqDual.Core.Util;
 
-internal static class ProcessInfo
+public static class ProcessInfo
 {
     private const uint ProcessQueryLimitedInformation = 0x1000;
 

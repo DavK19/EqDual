@@ -106,6 +106,10 @@ public sealed class SettingsStore(string path)
         s.AppNames = IgnoreCase(s.AppNames);
         s.ChatProcesses = (s.ChatProcesses ?? defaults.ChatProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         s.ChatMixValue = Math.Clamp(s.ChatMixValue, -100, 100);
+        s.MediaProcesses = (s.MediaProcesses ?? defaults.MediaProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        s.ChannelVolumes = new Dictionary<string, int>(
+            (s.ChannelVolumes ?? []).Where(kv => Enum.TryParse<ChatMix.MixerChannel>(kv.Key, true, out _))
+                .ToDictionary(kv => kv.Key, kv => Math.Clamp(kv.Value, 0, 100)), StringComparer.OrdinalIgnoreCase);
         var look = new Appearance(s.AccentColor, s.Theme, s.Animations).Normalized();
         (s.AccentColor, s.Theme, s.Animations) = (look.AccentColor, look.Theme, look.Animations);
         s.ChatMixStep = s.ChatMixStep is >= 1 and <= 50 ? s.ChatMixStep : defaults.ChatMixStep;

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using EqDual.Core;
+using EqDual.Core.ChatMix;
 using EqDual.Core.Settings;
 using EqDual.Core.Foreground;
 using Microsoft.Win32;
@@ -61,6 +62,9 @@ public partial class MainWindow : Window
         [("System", "Según Windows"), ("Always", "Siempre"), ("Never", "Nunca")];
 
     private bool _animate;
+    private readonly List<ChannelModel> _channels;
+    private readonly System.Windows.Threading.DispatcherTimer _mixerTimer;
+    private bool _mixerLoading;
 
     public MainWindow(AppHost host, Action openSettings, Action openLog, Action openPresets)
     {
@@ -69,6 +73,24 @@ public partial class MainWindow : Window
         _openLog = openLog;
         _openPresets = openPresets;
         InitializeComponent();
+        _channels =
+        [
+            new(host, MixerChannel.Game, "Juego", Color.FromRgb(0xF2, 0x99, 0x4A)),
+            new(host, MixerChannel.Chat, "Chat", Color.FromRgb(0x5B, 0x9B, 0xFF)),
+            new(host, MixerChannel.Media, "Media", Color.FromRgb(0x4F, 0xD1, 0xC5)),
+        ];
+        ChannelList.ItemsSource = _channels;
+        // Mientras el mezclador está a la vista se refresca cada pocos segundos (apps que se cierran, cambios
+        // hechos en el mezclador de Windows); con la ventana cerrada no hay ningún temporizador
+        _mixerTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _mixerTimer.Tick += (_, _) => RefreshMixer();
+        host.MixerChanged += OnMixerChanged;
+        Closed += (_, _) =>
+        {
+            _mixerTimer.Stop();
+            host.MixerChanged -= OnMixerChanged;
+        };
+        SourceInitialized += (_, _) => UiTheme.ApplyTitleBar(this, _host.Appearance);
         ThemeCombo.ItemsSource = ThemeOptions.Select(o => o.Label).ToList();
         AnimationsCombo.ItemsSource = AnimationOptions.Select(o => o.Label).ToList();
         ApplyAppearance(host.Appearance);
@@ -77,7 +99,11 @@ public partial class MainWindow : Window
         RefreshLists();
         UpdateState(host.State);
         // Al volver a la ventana se refrescan las listas (pudo cambiar algo desde la bandeja o en los archivos)
-        Activated += (_, _) => RefreshLists();
+        Activated += (_, _) =>
+        {
+            RefreshLists();
+            RefreshMixer();
+        };
     }
 
     /// <summary>Refleja el estado actual (audífono, preset, ChatMix).</summary>
@@ -86,13 +112,12 @@ public partial class MainWindow : Window
         _updating = true;
         try
         {
-            HeadphoneText.Text = s.Headphone is null ? "Sin audífono conectado" : s.Headphone.Profile.Name;
             SideHeadphone.Text = s.Headphone?.Profile.Name ?? "Sin audífono";
-            SideStatus.Text = s.Headphone is null ? "○ Desconectado" : "● Conectado";
+            SideStatus.Text = s.Headphone is null ? "○ Desconectado" : $"● Conectado · {s.Headphone.Output.Name}";
             SideStatus.SetResourceReference(ForegroundProperty,
                 s.Headphone is null ? "TextFillColorSecondaryBrush" : "EqAccentBrush");
             var origen = s.IsManual ? "fijado a mano" : s.App is null ? "por defecto" : $"por {s.App.DisplayName}";
-            PresetText.Text = $"Preset activo: {s.UsePreset} ({origen})";
+            PresetText.Text = $"Volumen de cada canal y de cada app. Preset activo: {s.UsePreset} ({origen}).";
             PresetCombo.SelectedItem = s.IsManual ? s.UsePreset : Automatic;
             // Mientras se arrastra, los estados que llegan con retraso harían saltar el control hacia atrás
             if (!ChatMixSlider.IsMouseCaptureWithin) ChatMixSlider.Value = s.ChatMix;
@@ -157,12 +182,42 @@ public partial class MainWindow : Window
         AutostartCheck.Content = state == AutostartState.OtherCopy ? "Iniciar con Windows (registrada otra copia)" : "Iniciar con Windows";
     }
 
+    private void OnMixerChanged() => Dispatcher.BeginInvoke(RefreshMixer);
+
+    /// <summary>Lee las apps que suenan y las reparte en los canales.</summary>
+    private async void RefreshMixer()
+    {
+        if (_mixerLoading || MixerPage.Visibility != Visibility.Visible || !IsVisible) return;
+        _mixerLoading = true;
+        try
+        {
+            var apps = await _host.GetMixerAppsAsync();
+            foreach (var channel in _channels)
+            {
+                channel.UpdateFromService(_host.ChannelVolumes[channel.Channel]);
+                channel.Sync(apps.Where(a => a.Channel == channel.Channel), a => new AppRowModel(_host, a, RefreshMixer));
+            }
+        }
+        catch (Exception ex)
+        {
+            EqDual.Core.Util.Log.Error($"No se pudo leer el mezclador: {ex.Message}");
+        }
+        finally
+        {
+            _mixerLoading = false;
+        }
+    }
+
     /// <summary>Aplica tema, color de resalte y animaciones, y refleja la selección en Apariencia.</summary>
     public void ApplyAppearance(Appearance look)
     {
         UiTheme.Apply(this, look);
+        UiTheme.ApplyTitleBar(this, look);
         _animate = UiTheme.AnimationsOn(look);
-        LogoImage.Source = new DrawingImage(AppIcon.Create(AppIcon.Parse(look.AccentColor), connected: true, small: false));
+        var accent = AppIcon.Parse(look.AccentColor);
+        LogoImage.Source = new DrawingImage(AppIcon.Create(accent, connected: true, small: false));
+        // Icono de la barra de título y del botón en la barra de tareas, en el color de resalte
+        Icon = AppIcon.ToImage(AppIcon.RenderIco(accent, true, 16, 24, 32, 48, 64, 256));
 
         _updating = true;
         try
@@ -197,13 +252,22 @@ public partial class MainWindow : Window
 
     private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if ((NavList.SelectedItem as ListBoxItem)?.Tag is not string name) return;
+        // Tag guarda el icono: la página se elige por la posición en la barra lateral
+        string[] pages = [nameof(MixerPage), nameof(RulesPage), nameof(OptionsPage)];
+        if (NavList.SelectedIndex is var i && (i < 0 || i >= pages.Length)) return;
+        var name = pages[NavList.SelectedIndex];
         foreach (FrameworkElement page in Pages.Children)
         {
             var show = page.Name == name;
             page.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show && _animate) AnimateIn(page);
         }
+        if (name == nameof(MixerPage))
+        {
+            _mixerTimer.Start();
+            RefreshMixer();
+        }
+        else _mixerTimer.Stop();
     }
 
     /// <summary>Entrada breve de la página: fundido y un pequeño desplazamiento hacia arriba.</summary>

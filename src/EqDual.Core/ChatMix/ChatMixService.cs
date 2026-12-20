@@ -5,6 +5,13 @@ using NAudio.CoreAudioApi;
 
 namespace EqDual.Core.ChatMix;
 
+/// <summary>Canal del mezclador. El ChatMix atenúa Juego y Media hacia un lado, y Chat hacia el otro.</summary>
+public enum MixerChannel { Game, Chat, Media }
+
+/// <summary>App que está sonando, para el mezclador.</summary>
+/// <param name="Volume">Nivel propio de la app (0–1), sin ChatMix ni volumen del canal.</param>
+public sealed record MixerApp(string Exe, int ProcessId, float Volume, MixerChannel Channel);
+
 /// <summary>
 /// Aplica el ChatMix con el volumen por app de Windows (el del mezclador de volumen): sin dispositivos
 /// virtuales ni latencia. Lado chat: los procesos configurados (Discord); lado juego: el resto.
@@ -31,6 +38,9 @@ public sealed class ChatMixService : IDisposable
     }
 
     private HashSet<string> _chatProcesses; // se reemplaza solo en el hilo de trabajo
+    private HashSet<string> _mediaProcesses;
+    private readonly float[] _channelVolumes = [1f, 1f, 1f]; // por MixerChannel; se escribe solo en el hilo de trabajo
+    private Dictionary<string, (string Exe, int Pid)> _liveApps = new(StringComparer.OrdinalIgnoreCase); // última pasada
     private readonly string _statePath;
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _worker;
@@ -50,9 +60,16 @@ public sealed class ChatMixService : IDisposable
     private int _applyQueued;
     private volatile bool _disposed;
 
-    public ChatMixService(IEnumerable<string> chatProcesses, int initialValue, string? statePath = null)
+    /// <summary>Apareció una app nueva sonando (para refrescar el mezclador).</summary>
+    public event Action? SessionsChanged;
+
+    public ChatMixService(IEnumerable<string> chatProcesses, int initialValue, string? statePath = null,
+        IEnumerable<string>? mediaProcesses = null, IReadOnlyDictionary<MixerChannel, int>? channelVolumes = null)
     {
         _chatProcesses = new HashSet<string>(chatProcesses, StringComparer.OrdinalIgnoreCase);
+        _mediaProcesses = new HashSet<string>(mediaProcesses ?? [], StringComparer.OrdinalIgnoreCase);
+        if (channelVolumes is not null)
+            foreach (var (channel, volume) in channelVolumes) _channelVolumes[(int)channel] = Math.Clamp(volume, 0, 100) / 100f;
         _value = ChatMixCurve.Clamp(initialValue);
         _statePath = statePath ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EqDual", "chatmix-volumes.json");
@@ -90,6 +107,74 @@ public sealed class ChatMixService : IDisposable
         });
     }
 
+    /// <summary>Cambia qué procesos son el canal Media y vuelve a aplicar.</summary>
+    public void SetMediaProcesses(IEnumerable<string> mediaProcesses)
+    {
+        var set = new HashSet<string>(mediaProcesses, StringComparer.OrdinalIgnoreCase);
+        Post(() =>
+        {
+            _mediaProcesses = set;
+            ApplyAll();
+        });
+    }
+
+    /// <summary>Volumen de un canal (0–100): multiplica el de todas sus apps.</summary>
+    public void SetChannelVolume(MixerChannel channel, int volume)
+    {
+        var v = Math.Clamp(volume, 0, 100) / 100f;
+        Post(() =>
+        {
+            _channelVolumes[(int)channel] = v;
+            ApplyAll();
+        });
+    }
+
+    /// <summary>Nivel propio de una app (0–1), el que antes se elegía en el mezclador de Windows.</summary>
+    public void SetAppVolume(string exe, float volume)
+    {
+        var v = Math.Clamp(volume, 0f, 1f);
+        var key = exe.ToLowerInvariant();
+        Post(() =>
+        {
+            if (_apps.TryGetValue(key, out var app)) app.Base = v;
+            else _apps[key] = new AppVolume { Base = v };
+            foreach (var (id, appKey) in _sessionApp)
+                if (appKey == key && _sessions.TryGetValue(id, out var tracked)) tracked.Base = v;
+            _stateDirty = true;
+            ApplyAll();
+        });
+    }
+
+    /// <summary>Apps que están sonando ahora, con su nivel propio y su canal.</summary>
+    public Task<IReadOnlyList<MixerApp>> GetAppsAsync()
+    {
+        var result = new TaskCompletionSource<IReadOnlyList<MixerApp>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (_disposed)
+        {
+            result.SetResult([]);
+            return result.Task;
+        }
+        Post(() =>
+        {
+            try
+            {
+                _sessionsChanged = true; // se rehace la foto de sesiones para no mostrar apps ya cerradas
+                ApplyAll();
+                result.SetResult(_liveApps.Select(kv => new MixerApp(kv.Value.Exe, kv.Value.Pid,
+                        _apps.TryGetValue(kv.Key, out var a) ? a.Base : 1f, ChannelOf(kv.Value.Exe)))
+                    .OrderBy(a => a.Exe, StringComparer.OrdinalIgnoreCase).ToList());
+            }
+            catch (Exception ex)
+            {
+                result.SetException(ex);
+            }
+        });
+        return result.Task;
+    }
+
+    private MixerChannel ChannelOf(string exe) =>
+        _chatProcesses.Contains(exe) ? MixerChannel.Chat : _mediaProcesses.Contains(exe) ? MixerChannel.Media : MixerChannel.Game;
+
     /// <summary>
     /// Vuelve a enumerar las salidas activas. Se llama al arrancar y cuando cambian los dispositivos
     /// (al cambiar de audífono, las apps pasan a sonar por otra salida).
@@ -108,6 +193,7 @@ public sealed class ChatMixService : IDisposable
                 {
                     _sessionsChanged = true;
                     Set(Value);
+                    SessionsChanged?.Invoke();
                 };
                 _devices.Add((device, manager));
             }
@@ -189,6 +275,7 @@ public sealed class ChatMixService : IDisposable
         }
 
         var seen = new HashSet<string>();
+        var live = new Dictionary<string, (string Exe, int Pid)>(StringComparer.OrdinalIgnoreCase);
         var allRead = true;
         foreach (var (_, manager) in _devices)
         {
@@ -201,7 +288,7 @@ public sealed class ChatMixService : IDisposable
                 {
                     try
                     {
-                        ApplyTo(sessions[i], factors, seen);
+                        ApplyTo(sessions[i], factors, seen, live);
                     }
                     catch (Exception ex)
                     {
@@ -216,6 +303,7 @@ public sealed class ChatMixService : IDisposable
                 Log.Error($"ChatMix: no se pudieron leer las sesiones: {ex.Message}");
             }
         }
+        _liveApps = live;
         // Se olvidan las sesiones que ya no existen (solo si se pudo leer todo: si no, se perdería su seguimiento)
         if (allRead)
             foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList())
@@ -225,7 +313,8 @@ public sealed class ChatMixService : IDisposable
         }
     }
 
-    private void ApplyTo(AudioSessionControl session, (float Game, float Chat) factors, HashSet<string> seen)
+    private void ApplyTo(AudioSessionControl session, (float Game, float Chat) factors, HashSet<string> seen,
+        Dictionary<string, (string Exe, int Pid)> live)
     {
         if (session.IsSystemSoundsSession || session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateExpired)
             return;
@@ -233,7 +322,12 @@ public sealed class ChatMixService : IDisposable
         if (exe is null || exe.Equals("EqDual.exe", StringComparison.OrdinalIgnoreCase)) return;
         var id = session.GetSessionInstanceIdentifier;
         seen.Add(id);
-        var factor = _chatProcesses.Contains(exe) ? factors.Chat : factors.Game;
+        // Solo las sesiones activas o pausadas (no las que quedaron de apps cerradas) aparecen en el mezclador
+        if (session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive || !live.ContainsKey(exe))
+            live[exe] = (exe, (int)session.GetProcessID);
+        var channel = ChannelOf(exe);
+        // Al restaurar (cierre), cada app vuelve a su nivel propio: sin ChatMix ni volumen de canal
+        var factor = (channel == MixerChannel.Chat ? factors.Chat : factors.Game) * (_restoring ? 1f : _channelVolumes[(int)channel]);
         var volume = session.SimpleAudioVolume;
         var current = volume.Volume;
         var key = exe.ToLowerInvariant();

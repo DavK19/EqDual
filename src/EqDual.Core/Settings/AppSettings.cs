@@ -47,6 +47,13 @@ public sealed class AppSettings
     /// <summary>Procesos del lado "chat" del ChatMix; todo lo demás es el lado "juego".</summary>
     public List<string> ChatProcesses { get; set; } = ["Discord.exe"];
 
+    /// <summary>Procesos del canal Media del mezclador (música, navegadores, video); el resto que no es chat es Juego.</summary>
+    public List<string> MediaProcesses { get; set; } =
+        ["Spotify.exe", "msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vlc.exe", "Music.UI.exe"];
+
+    /// <summary>Volumen de cada canal del mezclador (0–100): <c>Game</c>, <c>Chat</c> y <c>Media</c>.</summary>
+    public Dictionary<string, int> ChannelVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Valor del ChatMix (-100 = todo chat, 0 = equilibrado, +100 = todo juego); se recuerda entre reinicios.</summary>
     public int ChatMixValue { get; set; }
 

@@ -16,6 +16,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>EqDual</AssemblyName>
     <RootNamespace>EqDual.App</RootNamespace>
+    <!-- Se genera con la opción write-icon de EqDual.exe (mismo dibujo que la bandeja) -->
+    <ApplicationIcon>Assets\EqDual.ico</ApplicationIcon>
     <!-- ThemeMode (tema Fluent de Windows 11) sigue marcado como experimental en WPF -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
