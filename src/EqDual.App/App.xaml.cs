@@ -50,11 +50,19 @@ public partial class App : Application
         {
             try
             {
-                isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(10));
+                // Generoso: al salir restaura volúmenes y escribe la config de APO
+                isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(60));
             }
             catch (AbandonedMutexException)
             {
                 isFirst = true; // la anterior terminó sin soltarlo: igual es nuestro
+            }
+            if (!isFirst)
+            {
+                MessageBox.Show("La copia anterior de EqDual no terminó de cerrarse. Ciérrala desde la bandeja y vuelve a abrir EqDual.",
+                    "EqDual", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown();
+                return;
             }
         }
         if (!isFirst)
@@ -126,9 +134,7 @@ public partial class App : Application
                 openSetup: () => ShowSetup(host),
                 exit: () =>
                 {
-                    // Primero la ventana: puede preguntar por cambios sin guardar del Ecualizador (y cancelarse)
-                    _window?.Close();
-                    if (_window is null) Shutdown();
+                    if (CloseMainWindow()) Shutdown();
                 });
             _tray = tray;
 
@@ -191,6 +197,16 @@ public partial class App : Application
     private SetupWindow? _setup;
     private bool _exiting;
 
+    /// <summary>
+    /// Cierra la ventana principal antes de salir: puede preguntar por cambios sin guardar del Ecualizador.
+    /// Devuelve <c>false</c> si el usuario canceló.
+    /// </summary>
+    internal bool CloseMainWindow()
+    {
+        _window?.Close();
+        return _window is null;
+    }
+
     /// <summary>Abre (o trae al frente) el asistente de primer arranque.</summary>
     private void ShowSetup(AppHost host, bool openWindowAfter = false)
     {
@@ -203,7 +219,12 @@ public partial class App : Application
         _setup.Closed += (_, _) =>
         {
             _setup = null;
-            if (openWindowAfter && !_exiting) _openWindow?.Invoke();
+            // Después de que termine lo que lo cerró: al salir, WPF cierra las ventanas antes de OnExit, y entonces
+            // esto ya no corre o ve _exiting
+            if (openWindowAfter) Dispatcher.BeginInvoke(() =>
+            {
+                if (!_exiting) _openWindow?.Invoke();
+            });
         };
         _setup.Show();
         _setup.Activate();

@@ -64,8 +64,11 @@ internal sealed class SetupWindow : Window
         installButton.SetResourceReference(StyleProperty, "AccentButtonStyle");
         installButton.Click += (_, _) =>
         {
+            // Primero la ventana principal: puede preguntar por cambios sin guardar (y cancelarse)
+            var app = (App)Application.Current;
+            if (!app.CloseMainWindow()) return;
             if (SelfInstall.CopyAndStart() is { } error) installStatus.Text = error;
-            else Application.Current.Shutdown(); // la copia nueva espera a que esta suelte la instancia única
+            else app.Shutdown(); // la copia nueva espera a que esta suelte la instancia única
         };
         var installCard = Card("Antes de empezar", installStatus, installButton);
         installCard.Visibility = SelfInstall.ShouldOffer ? Visibility.Visible : Visibility.Collapsed;

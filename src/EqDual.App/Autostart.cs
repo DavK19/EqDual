@@ -63,4 +63,23 @@ internal static class Autostart
             Log.Error($"No se pudo cambiar el arranque con Windows: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// Al instalar esta copia en otra carpeta: si el arranque apuntaba a ella, pasa a apuntar a la nueva (si no, la
+    /// copia instalada lo vería como «de otra copia» y no lo tocaría).
+    /// </summary>
+    public static void MoveTo(string exePath)
+    {
+        try
+        {
+            if (State != AutostartState.On) return;
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            key.SetValue(ValueName, $"\"{exePath}\"");
+            Log.Info($"Arranque con Windows movido a {exePath}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"No se pudo mover el arranque con Windows: {ex.Message}");
+        }
+    }
 }

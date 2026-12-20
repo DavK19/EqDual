@@ -31,6 +31,7 @@ internal static class SelfInstall
         {
             Directory.CreateDirectory(InstallDirectory);
             File.Copy(CurrentPath, target, overwrite: true);
+            Autostart.MoveTo(target);
             Process.Start(new ProcessStartInfo(target, AfterInstallArg) { UseShellExecute = false });
             Log.Info($"EqDual copiado a {target}");
             return null;
