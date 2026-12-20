@@ -11,6 +11,9 @@ public sealed record AudioDevice(string Id, string Name, DeviceFlow Flow)
     /// <summary>Por dónde está conectado según Windows: USB, BTHENUM (Bluetooth estéreo), BTHHFENUM (manos libres), HDAUDIO, ROOT (virtual)...</summary>
     public string Enumerator { get; init; } = "";
 
+    /// <summary>Aparato físico al que pertenece (sus salidas y micrófonos comparten este id); vacío si no se sabe.</summary>
+    public string ContainerId { get; init; } = "";
+
     /// <summary>Tipo que informa el dispositivo (audífonos, parlantes, pantalla...).</summary>
     public FormFactor FormFactor { get; init; } = FormFactor.Unknown;
 

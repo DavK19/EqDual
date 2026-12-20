@@ -145,11 +145,19 @@ public abstract class ToastWindow : Window
         var area = info.Work;
         var x = corner == "BottomLeft" ? area.Left + gap : area.Right - w - gap;
         var y = area.Bottom - h - gap;
-        // Si otro aviso ocupa ese lugar, este va encima de él
-        foreach (var other in Shown)
+        // Si otro aviso ocupa ese lugar, este sube encima de él (y se repite hasta no tapar a ninguno)
+        var others = Shown.Where(t => t != this)
+            .Select(t => GetWindowRect(new WindowInteropHelper(t).Handle, out var o) ? o : (Rect?)null)
+            .OfType<Rect>().ToList();
+        for (var moved = true; moved;)
         {
-            if (other == this || !GetWindowRect(new WindowInteropHelper(other).Handle, out var o)) continue;
-            if (x < o.Right && x + w > o.Left && y < o.Bottom && y + h > o.Top) y = o.Top - h;
+            moved = false;
+            foreach (var o in others)
+                if (x < o.Right && x + w > o.Left && y < o.Bottom && y + h > o.Top)
+                {
+                    y = o.Top - h;
+                    moved = true;
+                }
         }
         SetWindowPos(hwnd, HwndTopmost, x, y, 0, 0, SwpNoSize | SwpNoActivate);
     }

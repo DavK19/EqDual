@@ -55,10 +55,8 @@ public sealed class DeviceService : IDisposable
             using (device)
             {
                 var flow = device.DataFlow == DataFlow.Render ? DeviceFlow.Playback : DeviceFlow.Recording;
-                var audio = new AudioDevice(device.ID, device.FriendlyName, flow);
-                // Para las salidas, de qué tipo son y por dónde se conectan (el aviso de audífono nuevo lo necesita)
-                if (flow == DeviceFlow.Playback) audio = WithDetails(audio, device);
-                result.Add(audio);
+                // De qué tipo es y por dónde se conecta: el aviso de audífono nuevo y el descarte de manos libres lo usan
+                result.Add(WithDetails(new AudioDevice(device.ID, device.FriendlyName, flow), device));
             }
         }
         return result;
@@ -77,6 +75,7 @@ public sealed class DeviceService : IDisposable
             {
                 InterfaceName = Text(PropertyKeys.PKEY_DeviceInterface_FriendlyName) ?? "",
                 Enumerator = Text(EnumeratorName) ?? "",
+                ContainerId = props.Contains(ContainerIdKey) ? props[ContainerIdKey].Value?.ToString() ?? "" : "",
                 FormFactor = Enum.IsDefined(typeof(FormFactor), form) ? (FormFactor)form : FormFactor.Unknown,
             };
         }
@@ -85,6 +84,9 @@ public sealed class DeviceService : IDisposable
             return audio; // sin detalles: no se avisa por esta salida, pero sigue funcionando lo demás
         }
     }
+
+    /// <summary>PKEY_Device_ContainerId: el mismo para todas las salidas y micrófonos de un aparato.</summary>
+    private static readonly PropertyKey ContainerIdKey = new(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
 
     /// <summary>PKEY_Device_EnumeratorName: USB, BTHENUM, HDAUDIO, ROOT...</summary>
     private static readonly PropertyKey EnumeratorName = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24);

@@ -620,22 +620,23 @@ public sealed class AppHost : IDisposable
 
     private void RefreshDevices()
     {
-        IReadOnlyList<AudioDevice> newHeadphones = [];
+        IReadOnlyList<NewOutput> newHeadphones = [];
         try
         {
             RefreshDevicesCore(ref newHeadphones);
         }
         finally
         {
-            foreach (var device in newHeadphones)
+            foreach (var output in newHeadphones)
             {
+                var device = output.Device;
                 Log.Info($"Salida nueva sin configurar: {device.Name} ({device.Enumerator}, {device.FormFactor})");
                 HeadphoneNoticeRaised?.Invoke(new HeadphoneNotice(device));
             }
         }
     }
 
-    private void RefreshDevicesCore(ref IReadOnlyList<AudioDevice> newHeadphones)
+    private void RefreshDevicesCore(ref IReadOnlyList<NewOutput> newHeadphones)
     {
         lock (_gate)
         {
@@ -651,7 +652,7 @@ public sealed class AppHost : IDisposable
                     // no vuelve a avisar si ya se la ignoró o se pulsó «Ahora no»
                     newHeadphones = NewHeadphoneDetector.Find(_activeOutputs.Concat(_notifiedOutputs).ToHashSet(StringComparer.OrdinalIgnoreCase),
                         devices, _settings.Headphones, _settings.ExcludePatterns, _settings.DismissedOutputs);
-                    _notifiedOutputs.UnionWith(newHeadphones.Select(d => d.Id));
+                    _notifiedOutputs.UnionWith(newHeadphones.SelectMany(o => o.OutputIds));
                 }
                 _activeOutputs = devices.Where(d => d.Flow == DeviceFlow.Playback).Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 connected = HeadphoneSelector.SelectAll(devices, _settings.Headphones, _settings.ExcludePatterns);
@@ -698,6 +699,20 @@ public sealed class AppHost : IDisposable
             if (!headphoneChanged && !connectedChanged) return;
         }
         RaiseStateChanged();
+    }
+
+    /// <summary>
+    /// Si el aviso de esa salida sigue valiendo: conectada, sin configurar, no descartada y con los avisos activos
+    /// (un aviso en cola puede quedar viejo mientras se muestra el anterior).
+    /// </summary>
+    public bool IsUnconfiguredOutput(AudioDevice device)
+    {
+        lock (_gate)
+            return _settings.HeadphoneNotices
+                && _activeOutputs?.Contains(device.Id) == true
+                && !_settings.DismissedOutputs.Contains(device.Id, StringComparer.OrdinalIgnoreCase)
+                && !_settings.Headphones.Any(h => !string.IsNullOrWhiteSpace(h.DevicePattern)
+                    && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>«No es un audífono»: esa salida no vuelve a avisar.</summary>

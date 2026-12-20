@@ -49,7 +49,13 @@ public sealed partial class HeadphoneToast : ToastWindow
 
     protected override void OnDismissed()
     {
-        if (_pending.TryDequeue(out var next)) ShowNotice(next, _look.Corner, _look.Accent, _look.Animate);
+        // El siguiente de la cola, si sigue valiendo (pudo desconectarse o configurarse mientras tanto)
+        while (_pending.TryDequeue(out var next))
+        {
+            if (!_host.IsUnconfiguredOutput(next.Device)) continue;
+            ShowNotice(next, _look.Corner, _look.Accent, _look.Animate);
+            return;
+        }
     }
 
     private void Configure_Click(object sender, RoutedEventArgs e)
