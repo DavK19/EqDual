@@ -39,6 +39,7 @@ public sealed class ChatMixService : IDisposable
     private readonly List<(MMDevice Device, AudioSessionManager Manager)> _devices = [];
     private readonly Dictionary<string, AppVolume> _apps;             // por ejecutable, en disco
     private readonly Dictionary<string, AppVolume> _sessions = [];    // por sesión, en memoria
+    private readonly Dictionary<string, string> _sessionApp = [];     // sesión → ejecutable
     private Dictionary<string, (float LastSet, bool Restored)> _appsBeforePass = [];
     private bool _restoring;
     private bool _stateDirty;
@@ -168,8 +169,14 @@ public sealed class ChatMixService : IDisposable
         {
             try
             {
-                // La lista de sesiones es una foto: se rehace solo si Windows avisó de sesiones nuevas
-                if (refresh) manager.RefreshSessions();
+                // La lista de sesiones es una foto: se rehace solo si Windows avisó de sesiones nuevas.
+                // Antes se recogen los cambios del usuario en las sesiones de la foto anterior: una app que
+                // se reinicia ya no tendrá su sesión vieja, y su nueva sesión debe partir del nivel elegido
+                if (refresh)
+                {
+                    CollectUserChanges(manager.Sessions);
+                    manager.RefreshSessions();
+                }
                 var sessions = manager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
@@ -192,7 +199,11 @@ public sealed class ChatMixService : IDisposable
         }
         // Se olvidan las sesiones que ya no existen (solo si se pudo leer todo: si no, se perdería su seguimiento)
         if (allRead)
-            foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList()) _sessions.Remove(id);
+            foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList())
+        {
+            _sessions.Remove(id);
+            _sessionApp.Remove(id);
+        }
     }
 
     private void ApplyTo(AudioSessionControl session, (float Game, float Chat) factors, HashSet<string> seen)
@@ -221,6 +232,7 @@ public sealed class ChatMixService : IDisposable
             var (newBase, _) = ChatMixCurve.Resolve(app?.Base, lastSet, restored ? 1f : -1f, current, 1f);
             tracked = new AppVolume { Base = newBase };
             _sessions[id] = tracked;
+            _sessionApp[id] = key;
             userChanged = app is null || Math.Abs(newBase - app.Base) > 0.0001f;
         }
         else
@@ -246,6 +258,33 @@ public sealed class ChatMixService : IDisposable
             app.LastFactor = factor;
             app.Restored = _restoring;
             _stateDirty = true;
+        }
+    }
+
+    /// <summary>Actualiza el nivel base de las sesiones conocidas si el usuario las cambió en el mezclador.</summary>
+    private void CollectUserChanges(SessionCollection sessions)
+    {
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            try
+            {
+                var session = sessions[i];
+                var id = session.GetSessionInstanceIdentifier;
+                if (!_sessions.TryGetValue(id, out var tracked) || !_sessionApp.TryGetValue(id, out var key)) continue;
+                var (newBase, _) = ChatMixCurve.Resolve(tracked.Base, tracked.LastSet, tracked.LastFactor,
+                    session.SimpleAudioVolume.Volume, 1f);
+                if (Math.Abs(newBase - tracked.Base) <= 0.0001f) continue;
+                tracked.Base = newBase;
+                if (_apps.TryGetValue(key, out var app))
+                {
+                    app.Base = newBase;
+                    _stateDirty = true;
+                }
+            }
+            catch (Exception)
+            {
+                // Sesión ya cerrada del todo: no se puede leer, se sigue con las demás
+            }
         }
     }
 
