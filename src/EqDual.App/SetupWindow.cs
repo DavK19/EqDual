@@ -53,6 +53,23 @@ internal sealed class SetupWindow : Window
             Margin = new Thickness(0, 4, 0, 18),
         });
 
+        var installStatus = Dim(new TextBlock
+        {
+            Text = "EqDual se está ejecutando desde donde lo descargaste. Para que arranque con Windows aunque borres ese " +
+                   $"archivo, cópialo a tu carpeta de programas ({SelfInstall.InstallDirectory}); se vuelve a abrir desde ahí.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0),
+        });
+        var installButton = new Button { Content = "Instalar en mi usuario", Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        installButton.SetResourceReference(StyleProperty, "AccentButtonStyle");
+        installButton.Click += (_, _) =>
+        {
+            if (SelfInstall.CopyAndStart() is { } error) installStatus.Text = error;
+            else Application.Current.Shutdown(); // la copia nueva espera a que esta suelte la instancia única
+        };
+        var installCard = Card("Antes de empezar", installStatus, installButton);
+        installCard.Visibility = SelfInstall.ShouldOffer ? Visibility.Visible : Visibility.Collapsed;
+
         var apoCard = Card("1. Equalizer APO", _apoStatus, _apoButtons);
         _selectorButton.Click += (_, _) => OpenSelector();
         var devicesCard = Card("2. Tus audífonos", _devicesHint, _devices, _selectorButton);
@@ -64,7 +81,7 @@ internal sealed class SetupWindow : Window
         done.Click += (_, _) => Finish();
 
         var panel = new StackPanel { Margin = new Thickness(28, 24, 28, 24) };
-        foreach (var child in new UIElement[] { title, subtitle, apoCard, devicesCard, startCard, done }) panel.Children.Add(child);
+        foreach (var child in new UIElement[] { title, subtitle, installCard, apoCard, devicesCard, startCard, done }) panel.Children.Add(child);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         host.StateChanged += OnStateChanged;

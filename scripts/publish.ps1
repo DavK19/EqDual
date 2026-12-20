@@ -17,11 +17,22 @@ $raiz = (Resolve-Path "$PSScriptRoot\..").Path
 
 if ($Release) {
     $Release = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Release).TrimEnd('\')
+    $instalacion = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destino).TrimEnd('\')
+    if ($Release -eq $instalacion) { throw 'La carpeta del release no puede ser la de instalacion' }
     Write-Host "Armando el exe autocontenido en $Release ..."
-    & dotnet publish (Join-Path $raiz 'src\EqDual.App\EqDual.App.csproj') -c Release -r win-x64 `
-        --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=true -p:DebugType=embedded -o $Release -v q
-    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish fallo' }
+    # En una carpeta temporal y solo se copia el exe: restos de otras compilaciones no llegan al release
+    $temporal = Join-Path ([IO.Path]::GetTempPath()) ("EqDual-release-" + [guid]::NewGuid())
+    try {
+        & dotnet publish (Join-Path $raiz 'src\EqDual.App\EqDual.App.csproj') -c Release -r win-x64 `
+            --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true -p:DebugType=embedded -o $temporal -v q
+        if ($LASTEXITCODE -ne 0) { throw 'dotnet publish fallo' }
+        New-Item -ItemType Directory -Force $Release | Out-Null
+        Copy-Item (Join-Path $temporal 'EqDual.exe') $Release -Force
+    }
+    finally {
+        Remove-Item $temporal -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "Listo: $(Join-Path $Release 'EqDual.exe')"
     return
 }

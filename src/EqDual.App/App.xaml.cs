@@ -45,6 +45,18 @@ public partial class App : Application
 
         // Una sola instancia: si ya hay una corriendo, se le pide que abra su ventana y esta se cierra
         _singleInstance = new Mutex(true, @"Local\EqDual", out var isFirst);
+        // Recién copiada por «Instalar en mi usuario»: la copia anterior está cerrándose, se espera a que suelte
+        if (!isFirst && e.Args is [SelfInstall.AfterInstallArg])
+        {
+            try
+            {
+                isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(10));
+            }
+            catch (AbandonedMutexException)
+            {
+                isFirst = true; // la anterior terminó sin soltarlo: igual es nuestro
+            }
+        }
         if (!isFirst)
         {
             if (EventWaitHandle.TryOpenExisting(@"Local\EqDual.Open", out var open))
@@ -177,6 +189,7 @@ public partial class App : Application
     }
 
     private SetupWindow? _setup;
+    private bool _exiting;
 
     /// <summary>Abre (o trae al frente) el asistente de primer arranque.</summary>
     private void ShowSetup(AppHost host, bool openWindowAfter = false)
@@ -190,7 +203,7 @@ public partial class App : Application
         _setup.Closed += (_, _) =>
         {
             _setup = null;
-            if (openWindowAfter) _openWindow?.Invoke();
+            if (openWindowAfter && !_exiting) _openWindow?.Invoke();
         };
         _setup.Show();
         _setup.Activate();
@@ -198,6 +211,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _exiting = true; // cerrar el asistente al salir no debe abrir la ventana
         _setup?.Close();
         // La ventana se cierra antes de liberar el host: así termina la vista previa del Ecualizador
         if (_window is not null)
