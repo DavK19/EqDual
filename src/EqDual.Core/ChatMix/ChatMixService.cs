@@ -163,20 +163,28 @@ public sealed class ChatMixService : IDisposable
         // (si no, tras ajustar una, las demás de la misma app parecerían cambiadas por el usuario)
         _appsBeforePass = _apps.ToDictionary(kv => kv.Key, kv => (kv.Value.LastSet, kv.Value.Restored),
             StringComparer.OrdinalIgnoreCase);
+        // Primero, en todas las salidas, se recogen los cambios del usuario en las sesiones conocidas (también
+        // las que ya se cerraron): una app que se reinicia debe partir del nivel que eligió en el mezclador
+        foreach (var (_, manager) in _devices)
+        {
+            try
+            {
+                CollectUserChanges(manager.Sessions);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"ChatMix: no se pudieron revisar las sesiones: {ex.Message}");
+            }
+        }
+
         var seen = new HashSet<string>();
         var allRead = true;
         foreach (var (_, manager) in _devices)
         {
             try
             {
-                // La lista de sesiones es una foto: se rehace solo si Windows avisó de sesiones nuevas.
-                // Antes se recogen los cambios del usuario en las sesiones de la foto anterior: una app que
-                // se reinicia ya no tendrá su sesión vieja, y su nueva sesión debe partir del nivel elegido
-                if (refresh)
-                {
-                    CollectUserChanges(manager.Sessions);
-                    manager.RefreshSessions();
-                }
+                // La lista de sesiones es una foto: se rehace solo si Windows avisó de sesiones nuevas
+                if (refresh) manager.RefreshSessions();
                 var sessions = manager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
