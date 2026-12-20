@@ -82,7 +82,7 @@ public sealed class ForegroundWatcher : IDisposable
             path = appPath;
             pid = appPid; // el título debe salir de la app, no del host compartido
         }
-        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid));
+        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid, hwnd));
     }
 
     /// <summary>
@@ -93,18 +93,40 @@ public sealed class ForegroundWatcher : IDisposable
     /// <param name="pid">Proceso de la app, para leer el título de su ventana principal.</param>
     /// <remarks>
     /// Se usa la ventana principal del proceso (no la que tenga el foco, que puede ser un diálogo) y se conserva
-    /// un título por proceso: así el nombre no cambia con cada título ("Cargando…") ni reescribe la regla en cada
-    /// Alt+Tab. Con un proceso nuevo de la app (al reabrirla) se vuelve a leer.
+    /// un título mientras viva el proceso del que salió: así el nombre no cambia con cada título ("Cargando…")
+    /// ni entre varios procesos del mismo exe, y no reescribe la regla en cada Alt+Tab. Al cerrarse ese proceso
+    /// (al reabrir la app) se vuelve a leer.
     /// </remarks>
-    public static string DisplayNameFor(string path, uint? pid = null)
+    /// <param name="window">Ventana conocida de la app, por si el proceso no tiene ventana principal propia (las
+    /// apps de la Store se dibujan dentro del marco de ApplicationFrameHost, que lleva el título).</param>
+    public static string DisplayNameFor(string path, uint? pid = null, IntPtr window = default)
     {
         if (VersionNames.GetOrAdd(path, ReadVersionName) is { } name) return name;
-        var known = WindowNames.TryGetValue(path, out var k) ? k : default;
-        if (known.Title is not null && (pid is null || pid == known.Pid)) return known.Title;
+        if (WindowNames.TryGetValue(path, out var known) && IsAlive(known.Pid)) return known.Title;
         var title = pid is { } p ? MainWindowTitle(p)?.Trim() : null;
-        if (string.IsNullOrEmpty(title)) return known.Title ?? Path.GetFileNameWithoutExtension(path);
-        WindowNames[path] = (title, pid!.Value);
+        if (string.IsNullOrEmpty(title) && window != IntPtr.Zero) title = WindowTitle(window)?.Trim();
+        if (string.IsNullOrEmpty(title) || pid is null) return known.Title ?? Path.GetFileNameWithoutExtension(path);
+        WindowNames[path] = (title, pid.Value);
         return title;
+    }
+
+    private static bool IsAlive(uint pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return !process.HasExited;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static string? WindowTitle(IntPtr window)
+    {
+        var text = new System.Text.StringBuilder(256);
+        return Native.GetWindowText(window, text, text.Capacity) > 0 ? text.ToString() : null;
     }
 
     private static string? MainWindowTitle(uint pid)
@@ -160,6 +182,9 @@ public sealed class ForegroundWatcher : IDisposable
 
     private static class Native
     {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
+
 
         public const uint EventSystemForeground = 0x0003;
         public const uint WinEventOutOfContext = 0x0000;

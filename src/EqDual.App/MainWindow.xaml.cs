@@ -66,6 +66,7 @@ public partial class MainWindow : Window
     private readonly System.Windows.Threading.DispatcherTimer _mixerTimer;
     private bool _mixerLoading;
     private int _mixerGeneration;
+    private bool _dragging;
 
     public MainWindow(AppHost host, Action openSettings, Action openLog, Action openPresets)
     {
@@ -188,17 +189,18 @@ public partial class MainWindow : Window
     /// <summary>Lee las apps que suenan y las reparte en los canales.</summary>
     private async void RefreshMixer()
     {
-        if (_mixerLoading || MixerPage.Visibility != Visibility.Visible || !IsVisible) return;
+        if (_mixerLoading || _dragging || MixerPage.Visibility != Visibility.Visible || !IsVisible) return;
         _mixerLoading = true;
         try
         {
             var generation = _mixerGeneration;
             var apps = await _host.GetMixerAppsAsync();
-            if (generation != _mixerGeneration) return; // la vista cambió mientras tanto (se soltó una app)
+            // La vista cambió mientras tanto (se movió una app) o hay un arrastre en curso: se descarta
+            if (generation != _mixerGeneration || _dragging) return;
             foreach (var channel in _channels)
             {
                 channel.UpdateFromService(_host.ChannelVolumes[channel.Channel]);
-                channel.Sync(apps.Where(a => a.Channel == channel.Channel), a => new AppRowModel(_host, a, RefreshMixer));
+                channel.Sync(apps.Where(a => a.Channel == channel.Channel), a => new AppRowModel(_host, a, MoveRow));
             }
         }
         catch (Exception ex)
@@ -240,7 +242,9 @@ public partial class MainWindow : Window
         var block = (sender as FrameworkElement)?.Parent is FrameworkElement panel ? panel.Parent as FrameworkElement : null;
         if (block is not null) block.Opacity = 0.4;
         ShowGhost(row);
-        _mixerTimer.Stop(); // DoDragDrop sigue procesando mensajes: sin refrescos a mitad del arrastre
+        // DoDragDrop sigue procesando mensajes: ningún refresco (temporizador o sesión nueva) a mitad del arrastre
+        _dragging = true;
+        _mixerTimer.Stop();
         var source = (UIElement)sender;
         GiveFeedbackEventHandler follow = (_, _) => MoveGhost(); // también fuera de las tarjetas
         source.GiveFeedback += follow;
@@ -251,7 +255,12 @@ public partial class MainWindow : Window
         finally
         {
             source.GiveFeedback -= follow;
-            if (MixerPage.Visibility == Visibility.Visible) _mixerTimer.Start();
+            _dragging = false;
+            if (MixerPage.Visibility == Visibility.Visible)
+            {
+                _mixerTimer.Start();
+                RefreshMixer();
+            }
             if (block is not null) block.Opacity = 1;
             HideGhost();
             foreach (var channel in _channels) channel.IsDropTarget = false;
@@ -278,14 +287,21 @@ public partial class MainWindow : Window
     {
         if ((sender as FrameworkElement)?.DataContext is not ChannelModel target
             || e.Data.GetData(DragFormat) is not AppRowModel row || target.Apps.Any(a => a.Exe == row.Exe)) return;
-        // Se mueve al momento en la vista (sin esperar a releer las sesiones) y se guarda. Una lectura del
-        // mezclador empezada antes de soltar traería el canal viejo: se descarta
-        _mixerGeneration++;
-        foreach (var channel in _channels) channel.RemoveExe(row.Exe);
-        target.Add(row);
-        _host.MoveAppToChannel(row.Exe, target.Channel);
-        row.SetChannel(target.Channel);
+        MoveRow(row, target.Channel);
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// Mueve una app de canal (al soltarla o desde el menú): al momento en la vista, sin esperar a releer las
+    /// sesiones, y se guarda. Una lectura del mezclador empezada antes traería el canal viejo: se descarta.
+    /// </summary>
+    private void MoveRow(AppRowModel row, MixerChannel channel)
+    {
+        _mixerGeneration++;
+        foreach (var c in _channels) c.RemoveExe(row.Exe);
+        _channels.First(c => c.Channel == channel).Add(row);
+        _host.MoveAppToChannel(row.Exe, channel);
+        row.SetChannel(channel);
     }
 
     /// <summary>Bloque fantasma que sigue al puntero mientras se arrastra.</summary>

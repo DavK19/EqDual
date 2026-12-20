@@ -122,7 +122,7 @@ internal sealed class AppRowModel : Observable
     private int _volume;
     private DateTime _lastUserChange;
 
-    public AppRowModel(AppHost host, MixerApp app, Action refresh)
+    public AppRowModel(AppHost host, MixerApp app, Action<AppRowModel, MixerChannel> move)
     {
         _host = host;
         Exe = app.Exe;
@@ -136,11 +136,7 @@ internal sealed class AppRowModel : Observable
         foreach (var (channel, label) in new[] { (MixerChannel.Game, "Juego"), (MixerChannel.Chat, "Chat"), (MixerChannel.Media, "Media") })
         {
             var item = new MenuItem { Header = $"Mover a {label}", Tag = channel };
-            item.Click += (_, _) =>
-            {
-                host.MoveAppToChannel(Exe, channel);
-                refresh();
-            };
+            item.Click += (_, _) => move(this, channel);
             Menu.Items.Add(item);
         }
         SetChannel(app.Channel);
