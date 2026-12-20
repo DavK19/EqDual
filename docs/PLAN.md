@@ -161,7 +161,7 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 ### Fase 5 — Ampliación · `v0.5.0`+
 Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19). Primero se diseña en un
 canvas (Mezclador, Editor de EQ, Audífonos, Primer arranque, Indicador, Aviso de preset) y a partir de él se planean los desarrollos.
-- [ ] **Rediseño de la ventana y del indicador** según el canvas.
+- [ ] **Rediseño de la ventana y del indicador** según el canvas, con animaciones (entradas suaves, curvas que se dibujan; respetando «reducir movimiento» de Windows).
 - [ ] **Volumen por app en la misma pantalla donde se eligen los presets** (canales Juego / Chat / Media),
       combinado con el ChatMix: el slider fija el nivel propio de la app y el ChatMix atenúa encima.
 - [ ] **Aviso de preset al abrir una app** (juego configurado o app nueva): miniventana en una esquina inferior
