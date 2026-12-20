@@ -189,6 +189,9 @@ Entregas propuestas (cada una cierra con su versión):
 
 #### 5.3 — Editor de EQ y audífonos · `v0.7.0`
 - [ ] **Editor de EQ**: bandas con la curva en vivo, preamp automático, comparar con Plano y presets de uso propios.
+- [ ] **Renombrar audífonos** desde la pantalla Audífonos: el nombre visible es propio (p. ej. «Truthear Gate»)
+      y se muestra aparte el nombre que da Windows al dispositivo (p. ej. «UGREEN CM720»), que es el que se usa
+      para reconocerlo. El nombre se ve en la ventana, la bandeja, el indicador y los avisos.
 - [ ] **EQ por audífono editable con variantes** (Neutra, Más graves…) y búsqueda de su corrección en AutoEq.
 
 #### 5.4 — Para cualquier PC · `v0.8.0`
