@@ -46,7 +46,7 @@ public sealed class AppHost : IDisposable
     private readonly object _gate = new();
     private readonly AppSettings _settings;
     private readonly SettingsStore _store;
-    private readonly PresetLibrary _presets;
+    private PresetLibrary _presets; // se reemplaza si Equalizer APO queda preparado en otra carpeta
     private readonly DeviceService _devices = new();
     private readonly ForegroundWatcher _foreground;
     private readonly ChatMixService _chatMix;
@@ -1185,17 +1185,34 @@ public sealed class AppHost : IDisposable
     /// Equalizer APO acaba de quedar preparado (carpeta y permiso nuevos): se crean los presets, se escribe
     /// <c>active.txt</c> y se empiezan a vigilar los presets, que al arrancar no se pudo.
     /// </summary>
-    public void ApoPrepared()
+    /// <param name="eqDualDirectory">Carpeta de EqDual dentro de la config de APO (puede no ser la de siempre).</param>
+    public void ApoPrepared(string eqDualDirectory)
     {
-        try
+        lock (_gate)
         {
-            _presets.EnsureDefaults();
+            if (!string.Equals(eqDualDirectory, _settings.ApoEqDualDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.ApoEqDualDirectory = eqDualDirectory;
+                _store.TryUpdate(s => s.ApoEqDualDirectory = eqDualDirectory);
+                _presets = new PresetLibrary(Path.Combine(eqDualDirectory, "use"));
+                _presetWatcher?.Dispose();
+                _presetWatcher = null;
+                _presetDebounce?.Dispose();
+                Log.Info($"Carpeta de EqDual en Equalizer APO: {eqDualDirectory}");
+            }
+            try
+            {
+                _presets.EnsureDefaults();
+                // Audífonos marcados antes de preparar: su corrección vacía no se pudo crear entonces
+                foreach (var h in _settings.Headphones.Where(h => !File.Exists(CorrectionPath(h))))
+                    AtomicFile.WriteAllText(CorrectionPath(h), $"# Corrección de {h.Name}: vacía por ahora (no cambia el sonido)\r\nPreamp: 0 dB\r\n");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"No se pudieron crear los presets o correcciones: {ex.Message}");
+            }
+            WriteApoConfig();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Error($"No se pudieron crear los presets de uso: {ex.Message}");
-        }
-        lock (_gate) WriteApoConfig();
         if (_presetWatcher is null) WatchPresetFiles();
         RaiseStateChanged();
     }

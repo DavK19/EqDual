@@ -87,10 +87,10 @@ public partial class App : Application
         {
             var store = SettingsStore.Default;
             var settings = store.Load();
-            // Equalizer APO instalado en otra carpeta: la de EqDual va dentro de su config
+            // La carpeta de EqDual va dentro de la config que usa Equalizer APO (según su registro): si se instaló
+            // o se movió a otra, se sigue a esa aunque quede la vieja
             var apo = EqDual.Core.Apo.ApoInstallation.Check();
-            if (apo.EqDualDirectory is { } apoDir && !string.Equals(apoDir, settings.ApoEqDualDirectory, StringComparison.OrdinalIgnoreCase)
-                && !Directory.Exists(settings.ApoEqDualDirectory))
+            if (apo.EqDualDirectory is { } apoDir && !string.Equals(apoDir, settings.ApoEqDualDirectory, StringComparison.OrdinalIgnoreCase))
             {
                 settings.ApoEqDualDirectory = apoDir;
                 store.TryUpdate(s => s.ApoEqDualDirectory = apoDir);
@@ -152,7 +152,8 @@ public partial class App : Application
 
             _openWindow = () => OpenWindow(host, store);
             // Primer arranque (o Equalizer APO sin preparar): el asistente; si no, lo de siempre
-            if (apo.Status != EqDual.Core.Apo.ApoStatus.Ready || (!host.SetupDone && host.Headphones.Count == 0)) ShowSetup(host);
+            if (apo.Status != EqDual.Core.Apo.ApoStatus.Ready || (!host.SetupDone && host.Headphones.Count == 0))
+                ShowSetup(host, openWindowAfter: !host.SetupDone || _openRequested); // si no, solo quedaría la bandeja
             else if (_openRequested) _openWindow();
 
             // El arranque (enumerar salidas y sesiones de audio, leer archivos) deja basura que el GC, en reposo,
@@ -178,7 +179,7 @@ public partial class App : Application
     private SetupWindow? _setup;
 
     /// <summary>Abre (o trae al frente) el asistente de primer arranque.</summary>
-    private void ShowSetup(AppHost host)
+    private void ShowSetup(AppHost host, bool openWindowAfter = false)
     {
         if (_setup is not null)
         {
@@ -186,7 +187,11 @@ public partial class App : Application
             return;
         }
         _setup = new SetupWindow(host, host.Appearance);
-        _setup.Closed += (_, _) => _setup = null;
+        _setup.Closed += (_, _) =>
+        {
+            _setup = null;
+            if (openWindowAfter) _openWindow?.Invoke();
+        };
         _setup.Show();
         _setup.Activate();
     }

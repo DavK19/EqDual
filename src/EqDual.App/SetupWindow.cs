@@ -189,7 +189,7 @@ internal sealed class SetupWindow : Window
         var error = await ApoSetup.PrepareAsync(_apo);
         _busy = false;
         _apo = ApoInstallation.Check();
-        if (error is null && _apo.Status == ApoStatus.Ready) _host.ApoPrepared();
+        if (error is null && _apo is { Status: ApoStatus.Ready, EqDualDirectory: { } dir }) _host.ApoPrepared(dir);
         Refresh(recheck: false);
         if (error is not null) _apoStatus.Text = $"{error} {_apoStatus.Text}";
     }

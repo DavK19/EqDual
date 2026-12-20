@@ -53,7 +53,7 @@ public static class ApoInstallation
     private static readonly string ManagedConfig =
         "# Equalizer APO - gestionado por EqDual\r\n" +
         "# La configuracion real la genera la app en eqdual\\active.txt\r\n" +
-        "# (la configuracion anterior quedo en config.txt.antes-de-eqdual)\r\n" +
+        "# (la configuracion anterior quedo copiada como config.txt.antes-de-eqdual*)\r\n" +
         IncludeLine + "\r\n";
 
     /// <summary>Estado de Equalizer APO en este PC.</summary>
@@ -135,12 +135,19 @@ public static class ApoInstallation
         Log.Info($"Permiso de escritura en {eqdual.FullName} para {user.Value}");
 
         var config = Path.Combine(configDirectory, "config.txt");
-        var current = ReadOrEmpty(config);
-        if (IncludesEqDual(current)) return;
-        var backup = config + ".antes-de-eqdual";
-        if (current.Length > 0 && !File.Exists(backup)) File.Copy(config, backup);
+        string? backup = null;
+        if (File.Exists(config))
+        {
+            // Sin atrapar errores: si no se puede leer, no se sobrescribe (se perdería sin copia)
+            var current = File.ReadAllText(config);
+            if (IncludesEqDual(current)) return;
+            backup = config + ".antes-de-eqdual";
+            // Ya hay una copia de otra vez: si la actual es distinta, se guarda aparte (nunca se pisa una copia)
+            if (File.Exists(backup) && File.ReadAllText(backup) != current) backup = $"{backup}-{DateTime.Now:yyyyMMdd-HHmmss}";
+            if (!File.Exists(backup)) File.Copy(config, backup);
+        }
         AtomicFile.WriteAllText(config, ManagedConfig);
-        Log.Info($"config.txt de Equalizer APO apunta a EqDual (copia anterior: {backup})");
+        Log.Info($"config.txt de Equalizer APO apunta a EqDual (copia anterior: {backup ?? "no había"})");
     }
 
     private static string ReadOrEmpty(string path)
