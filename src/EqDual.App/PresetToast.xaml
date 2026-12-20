@@ -1,142 +1,14 @@
-<Window x:Class="EqDual.App.PresetToast"
+<local:ToastWindow x:Class="EqDual.App.PresetToast"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
-        ShowActivated="False" Topmost="True" ResizeMode="NoResize" Width="384" SizeToContent="Height"
-        WindowStartupLocation="Manual" Left="-10000" Top="-10000"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Foreground="#E8EAED"
+        xmlns:local="clr-namespace:EqDual.App"
         Title="Aviso de preset">
-    <!-- Colores propios y siempre oscuros (como el indicador del ChatMix): aparece sobre juegos y no depende del tema -->
     <Window.Resources>
-        <SolidColorBrush x:Key="ToastAccent" Color="#3FBF7F" />
-        <SolidColorBrush x:Key="ToastOnAccent" Color="#0B0D10" />
-        <SolidColorBrush x:Key="ToastField" Color="#1F242C" />
-        <SolidColorBrush x:Key="ToastFieldBorder" Color="#343A45" />
-        <SolidColorBrush x:Key="ToastDim" Color="#9AA3AE" />
-        <SolidColorBrush x:Key="ToastHover" Color="#2A303A" />
-
-        <Style x:Key="ToastButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource ToastField}" />
-            <Setter Property="BorderBrush" Value="{StaticResource ToastFieldBorder}" />
-            <Setter Property="Foreground" Value="#E8EAED" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="8" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Opacity" Value="0.88" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Root" Property="Opacity" Value="0.75" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Texto pulsable ("No avisar...", cerrar) -->
-        <Style x:Key="ToastLink" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource ToastDim}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="#E8EAED" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="ToastComboItem" TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="#E8EAED" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="Root" Background="Transparent" CornerRadius="6" Padding="10,7">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource ToastHover}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource ToastAccent}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="ToastCombo" TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#E8EAED" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="ItemContainerStyle" Value="{StaticResource ToastComboItem}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton Focusable="False" Cursor="Hand"
-                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Root" Background="{StaticResource ToastField}" BorderBrush="{StaticResource ToastFieldBorder}"
-                                                BorderThickness="1" CornerRadius="8" Padding="10,7">
-                                            <DockPanel>
-                                                <Path DockPanel.Dock="Right" Data="M0 0l4 4 4-4" Stroke="{StaticResource ToastDim}" StrokeThickness="1.5"
-                                                      VerticalAlignment="Center" Margin="8,0,0,0" />
-                                                <ContentPresenter Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                                  TextElement.Foreground="#E8EAED" />
-                                            </DockPanel>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource ToastDim}" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
-                                   Focusable="False" PopupAnimation="Fade" VerticalOffset="4"
-                                   MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                <Border Background="{StaticResource ToastField}" BorderBrush="{StaticResource ToastFieldBorder}"
-                                        BorderThickness="1" CornerRadius="8" Padding="4" MaxHeight="260">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                        <ItemsPresenter />
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <ResourceDictionary Source="ToastStyles.xaml" />
     </Window.Resources>
 
     <!-- El margen deja lugar a la sombra -->
-    <Border x:Name="Card" Margin="12" Background="#171A20" BorderBrush="#2F3540" BorderThickness="1" CornerRadius="14" Padding="16">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.45" />
-        </Border.Effect>
+    <Border x:Name="Card" Style="{StaticResource ToastCard}">
         <StackPanel>
             <DockPanel>
                 <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource ToastHover}" VerticalAlignment="Top">
@@ -192,4 +64,4 @@
             </Border>
         </StackPanel>
     </Border>
-</Window>
+</local:ToastWindow>

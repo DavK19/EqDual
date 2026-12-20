@@ -28,7 +28,8 @@ public sealed record AppOptions(
     int ChatMixStep,
     bool ShowChatMixOsd,
     bool PresetNotices,
-    string NoticeCorner);
+    string NoticeCorner,
+    bool HeadphoneNotices);
 
 public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp, int ChatMix)
 {
@@ -62,6 +63,7 @@ public sealed class AppHost : IDisposable
     private string? _appliedMicId;
     private HeadphoneMatch? _headphone;
     private IReadOnlyList<HeadphoneMatch> _connected = [];
+    private HashSet<string>? _activeOutputs; // salidas activas en la última lectura (null hasta la primera: al iniciar no se avisa)
     private string _usePreset;
     private ForegroundApp? _presetApp;
     private string? _manualPreset;
@@ -78,6 +80,9 @@ public sealed class AppHost : IDisposable
 
     /// <summary>Cambió la apariencia (color de resalte, tema o animaciones).</summary>
     public event Action<Appearance>? AppearanceChanged;
+
+    /// <summary>Al conectar unos audífonos que EqDual no conoce (USB o Bluetooth estéreo).</summary>
+    public event Action<HeadphoneNotice>? HeadphoneNoticeRaised;
 
     /// <summary>Al abrir una app con regla o un juego nuevo: aviso de preset (una vez por inicio del proceso).</summary>
     public event Action<PresetNotice>? PresetNoticeRaised;
@@ -156,7 +161,7 @@ public sealed class AppHost : IDisposable
             lock (_gate)
                 return new AppOptions(_settings.DefaultUsePreset, _settings.KeepLastWhenNoRule, _settings.SwitchDefaultDevices,
                     _settings.ChatProcesses.ToList(), _settings.ChatMixStep, _settings.ShowChatMixOsd,
-                    _settings.PresetNotices, _settings.NoticeCorner);
+                    _settings.PresetNotices, _settings.NoticeCorner, _settings.HeadphoneNotices);
         }
     }
 
@@ -181,6 +186,7 @@ public sealed class AppHost : IDisposable
                 s.ShowChatMixOsd = o.ShowChatMixOsd;
                 s.PresetNotices = o.PresetNotices;
                 s.NoticeCorner = corner;
+                s.HeadphoneNotices = o.HeadphoneNotices;
             }, out saved);
             switchTurnedOn = o.SwitchDefaultDevices && !_settings.SwitchDefaultDevices;
             if (switchTurnedOn)
@@ -199,6 +205,7 @@ public sealed class AppHost : IDisposable
             _settings.ShowChatMixOsd = o.ShowChatMixOsd;
             _settings.PresetNotices = o.PresetNotices;
             _settings.NoticeCorner = corner;
+            _settings.HeadphoneNotices = o.HeadphoneNotices;
             if (chatChanged) _chatMix.SetChatProcesses(chat);
             if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
             Log.Info(saved ? "Opciones guardadas" : "Opciones aplicadas sin guardar en settings.json");
@@ -612,13 +619,36 @@ public sealed class AppHost : IDisposable
 
     private void RefreshDevices()
     {
+        IReadOnlyList<AudioDevice> newHeadphones = [];
+        try
+        {
+            RefreshDevicesCore(ref newHeadphones);
+        }
+        finally
+        {
+            foreach (var device in newHeadphones)
+            {
+                Log.Info($"Salida nueva sin configurar: {device.Name} ({device.Enumerator}, {device.FormFactor})");
+                HeadphoneNoticeRaised?.Invoke(new HeadphoneNotice(device));
+            }
+        }
+    }
+
+    private void RefreshDevicesCore(ref IReadOnlyList<AudioDevice> newHeadphones)
+    {
         lock (_gate)
         {
             HeadphoneMatch? match;
             IReadOnlyList<HeadphoneMatch> connected;
             try
             {
-                connected = HeadphoneSelector.SelectAll(_devices.GetActiveDevices(), _settings.Headphones, _settings.ExcludePatterns);
+                var devices = _devices.GetActiveDevices();
+                // Salidas nuevas desde la última lectura que podrían ser audífonos sin configurar
+                if (_activeOutputs is not null && _settings.HeadphoneNotices)
+                    newHeadphones = NewHeadphoneDetector.Find(_activeOutputs, devices, _settings.Headphones,
+                        _settings.ExcludePatterns, _settings.DismissedOutputs);
+                _activeOutputs = devices.Where(d => d.Flow == DeviceFlow.Playback).Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                connected = HeadphoneSelector.SelectAll(devices, _settings.Headphones, _settings.ExcludePatterns);
                 // La elección a mano dura mientras ese audífono siga conectado: al desconectarlo vuelve la prioridad
                 if (_settings.PreferredHeadphone is { } preferred && connected.All(m => m.Profile.Name != preferred))
                 {
@@ -662,6 +692,70 @@ public sealed class AppHost : IDisposable
             if (!headphoneChanged && !connectedChanged) return;
         }
         RaiseStateChanged();
+    }
+
+    /// <summary>«No es un audífono»: esa salida no vuelve a avisar.</summary>
+    public void DismissOutput(AudioDevice device)
+    {
+        lock (_gate)
+        {
+            if (_settings.DismissedOutputs.Contains(device.Id, StringComparer.OrdinalIgnoreCase)) return;
+            var list = _settings.DismissedOutputs.Append(device.Id).ToList();
+            _settings.DismissedOutputs = list;
+            _store.TryUpdate(s => s.DismissedOutputs = list);
+            Log.Info($"No es un audífono: {device.Name}");
+        }
+    }
+
+    /// <summary>Audífonos configurados, en orden de prioridad.</summary>
+    public IReadOnlyList<HeadphoneProfile> Headphones
+    {
+        get { lock (_gate) return _settings.Headphones.ToList(); }
+    }
+
+    /// <summary>
+    /// «Configurar» desde el aviso: registra el audífono con una corrección vacía (no cambia el sonido; se edita en
+    /// la pantalla de Audífonos) para que EqDual lo reconozca, lo use como salida predeterminada y le aplique el preset
+    /// de uso. En Bluetooth se excluye la salida de manos libres para que no se elija esa.
+    /// </summary>
+    /// <returns>El audífono registrado (o el que ya existía con ese nombre).</returns>
+    public HeadphoneProfile AddHeadphone(AudioDevice device)
+    {
+        HeadphoneProfile profile;
+        lock (_gate)
+        {
+            var name = device.DisplayName.Trim();
+            if (_settings.Headphones.FirstOrDefault(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } existing)
+                return existing;
+            var pattern = string.IsNullOrWhiteSpace(device.InterfaceName) ? device.Name : device.InterfaceName.Trim();
+            var file = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".txt";
+            var correction = Path.Combine(_settings.ApoEqDualDirectory, "correction", file);
+            try
+            {
+                if (!File.Exists(correction))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(correction)!);
+                    AtomicFile.WriteAllText(correction, $"# Corrección de {name}: vacía por ahora (no cambia el sonido)\r\nPreamp: 0 dB\r\n");
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"No se pudo crear la corrección de {name}: {ex.Message}");
+            }
+            profile = new HeadphoneProfile(name, pattern, file);
+            var headphones = _settings.Headphones.Append(profile).ToList();
+            var exclude = _settings.ExcludePatterns.ToList();
+            if (new HeadphoneNotice(device).IsBluetooth)
+                foreach (var handsFree in new[] { "Hands-Free", "Manos libres" })
+                    if (!exclude.Contains(handsFree, StringComparer.OrdinalIgnoreCase)) exclude.Add(handsFree);
+            _settings.Headphones = headphones;
+            _settings.ExcludePatterns = exclude;
+            _store.TryUpdate(s => (s.Headphones, s.ExcludePatterns) = (headphones, exclude));
+            Log.Info($"Audífono agregado: {name} (coincide con «{pattern}»)");
+            WriteApoConfig();
+        }
+        RefreshDevices();
+        return profile;
     }
 
     /// <summary>Si la barra lateral de la ventana está minimizada.</summary>

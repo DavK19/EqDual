@@ -56,6 +56,12 @@ public sealed class AppSettings
     /// <summary>Apps de las que no se avisa («No avisar para este juego»).</summary>
     public List<string> MutedNotices { get; set; } = [];
 
+    /// <summary>Avisar al conectar unos audífonos que EqDual no conoce.</summary>
+    public bool HeadphoneNotices { get; set; } = true;
+
+    /// <summary>Salidas marcadas con «No es un audífono» (id de Windows): no vuelven a avisar.</summary>
+    public List<string> DismissedOutputs { get; set; } = [];
+
     /// <summary>Barra lateral de la ventana minimizada (solo iconos).</summary>
     public bool SidebarCollapsed { get; set; }
 

@@ -16,6 +16,7 @@ public partial class App : Application
     private MainWindow? _window;
     private ChatMixOsd? _osd;
     private PresetToast? _toast;
+    private HeadphoneToast? _headphoneToast;
     private EventWaitHandle? _exitSignal;
     private RegisteredWaitHandle? _exitWait;
     private EventWaitHandle? _openSignal;
@@ -113,6 +114,16 @@ public partial class App : Application
                 _toast ??= new PresetToast(host);
                 _toast.ShowNotice(notice, host.Options.NoticeCorner, look.AccentColor, UiTheme.AnimationsOn(look));
             });
+            host.HeadphoneNoticeRaised += notice => Dispatcher.BeginInvoke(() =>
+            {
+                var look = host.Appearance;
+                _headphoneToast ??= new HeadphoneToast(host, name =>
+                {
+                    OpenWindow(host, store);
+                    _window?.ShowHeadphones(name);
+                });
+                _headphoneToast.ShowNotice(notice, host.Options.NoticeCorner, look.AccentColor, UiTheme.AnimationsOn(look));
+            });
             host.Start();
             tray.Update(host.State);
             RegisterHotkeys(messages, host, settings, () => ShowOsd(host));
@@ -146,6 +157,7 @@ public partial class App : Application
         _window?.Close();
         _osd?.Close();
         _toast?.Close();
+        _headphoneToast?.Close();
         _tray?.Dispose();
         _messages?.Dispose();
         _exitWait?.Unregister(null);

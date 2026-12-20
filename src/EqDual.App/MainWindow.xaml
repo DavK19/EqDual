@@ -464,9 +464,27 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <Border x:Name="HeadphonesCard" Style="{StaticResource Card}" Margin="0,0,0,16">
                         <StackPanel>
                             <TextBlock Text="Audífonos" Style="{StaticResource CardTitle}" />
+                            <!-- Configurados, en orden de prioridad (el editor completo llega con la entrega 5.3) -->
+                            <ItemsControl x:Name="HeadphonesList" Margin="0,0,0,10">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Row" Background="{DynamicResource EqHoverBrush}" BorderBrush="{DynamicResource EqBorderBrush}"
+                                                BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0">
+                                                    <Run Text="Coincide con «" /><Run Text="{Binding DevicePattern, Mode=OneWay}" /><Run Text="» · corrección " /><Run Text="{Binding CorrectionPreset, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="NewHeadphoneHint" Style="{StaticResource Hint}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="Collapsed"
+                                       Text="Agregado con una corrección vacía: suena igual que antes. Para que reciba la EQ, Equalizer APO debe estar instalado en esa salida (Configurator de Equalizer APO). Su corrección se podrá editar aquí en la próxima versión." />
                             <CheckBox x:Name="SwitchDevicesCheck"
                                       Content="Al conectar unos audífonos, usarlos como salida y micrófono predeterminados" />
                         </StackPanel>
@@ -498,6 +516,8 @@
                                       Content="Avisar el preset al abrir una app con regla o un juego nuevo" />
                             <TextBlock Style="{StaticResource Hint}"
                                        Text="Sale una vez cada vez que abres la app, sin quitarle el foco. Un juego nuevo se detecta al ocupar toda la pantalla." />
+                            <CheckBox x:Name="HeadphoneNoticesCheck" Margin="0,10,0,0"
+                                      Content="Avisar al conectar unos audífonos nuevos (USB o Bluetooth)" />
                             <DockPanel Margin="0,12,0,0">
                                 <TextBlock Text="Esquina" VerticalAlignment="Center" Margin="0,0,12,0" />
                                 <ComboBox x:Name="NoticeCornerCombo" Width="220" HorizontalAlignment="Left" />

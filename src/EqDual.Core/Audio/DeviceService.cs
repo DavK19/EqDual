@@ -55,11 +55,39 @@ public sealed class DeviceService : IDisposable
             using (device)
             {
                 var flow = device.DataFlow == DataFlow.Render ? DeviceFlow.Playback : DeviceFlow.Recording;
-                result.Add(new AudioDevice(device.ID, device.FriendlyName, flow));
+                var audio = new AudioDevice(device.ID, device.FriendlyName, flow);
+                // Para las salidas, de qué tipo son y por dónde se conectan (el aviso de audífono nuevo lo necesita)
+                if (flow == DeviceFlow.Playback) audio = WithDetails(audio, device);
+                result.Add(audio);
             }
         }
         return result;
     }
+
+    private static AudioDevice WithDetails(AudioDevice audio, MMDevice device)
+    {
+        try
+        {
+            var props = device.Properties;
+            string? Text(PropertyKey key) => props.Contains(key) ? props[key].Value as string : null;
+            var form = props.Contains(PropertyKeys.PKEY_AudioEndpoint_FormFactor)
+                ? Convert.ToInt32(props[PropertyKeys.PKEY_AudioEndpoint_FormFactor].Value)
+                : (int)FormFactor.Unknown;
+            return audio with
+            {
+                InterfaceName = Text(PropertyKeys.PKEY_DeviceInterface_FriendlyName) ?? "",
+                Enumerator = Text(EnumeratorName) ?? "",
+                FormFactor = Enum.IsDefined(typeof(FormFactor), form) ? (FormFactor)form : FormFactor.Unknown,
+            };
+        }
+        catch (Exception)
+        {
+            return audio; // sin detalles: no se avisa por esta salida, pero sigue funcionando lo demás
+        }
+    }
+
+    /// <summary>PKEY_Device_EnumeratorName: USB, BTHENUM, HDAUDIO, ROOT...</summary>
+    private static readonly PropertyKey EnumeratorName = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24);
 
     /// <summary>Pone el dispositivo como predeterminado (normal y comunicaciones). No lanza excepciones.</summary>
     public bool TrySetDefault(AudioDevice device)

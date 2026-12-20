@@ -193,6 +193,8 @@ public partial class MainWindow : Window
         StepText.Text = $"{(int)StepSlider.Value}";
         OsdCheck.IsChecked = o.ShowChatMixOsd;
         PresetNoticesCheck.IsChecked = o.PresetNotices;
+        HeadphoneNoticesCheck.IsChecked = o.HeadphoneNotices;
+        HeadphonesList.ItemsSource = _host.Headphones;
         NoticeCornerCombo.ItemsSource ??= CornerOptions.Select(c => c.Label).ToList();
         NoticeCornerCombo.SelectedIndex = Math.Max(0, Array.FindIndex(CornerOptions, c => c.Value == o.NoticeCorner));
         UpdateUnmuteButton();
@@ -552,6 +554,19 @@ public partial class MainWindow : Window
         if (StepText is not null) StepText.Text = $"{(int)e.NewValue}";
     }
 
+    /// <summary>Abre Opciones en la tarjeta de Audífonos (desde «Configurar» del aviso de audífono nuevo).</summary>
+    /// <param name="addedName">Audífono recién agregado (se nombra en la nota).</param>
+    public void ShowHeadphones(string addedName)
+    {
+        NavList.SelectedItem = NavOptions;
+        HeadphonesList.ItemsSource = _host.Headphones;
+        NewHeadphoneHint.Visibility = Visibility.Visible;
+        NewHeadphoneHint.Text = $"«{addedName}» se agregó con una corrección vacía: suena igual que antes. Para que reciba la EQ, " +
+            "Equalizer APO debe estar instalado en esa salida (Configurator de Equalizer APO). Su corrección se podrá editar aquí en la próxima versión.";
+        // Tras mostrarse la página: desplazarse hasta la tarjeta
+        Dispatcher.BeginInvoke(() => HeadphonesCard.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     private static readonly (string Value, string Label)[] CornerOptions =
         [("BottomRight", "Abajo a la derecha"), ("BottomLeft", "Abajo a la izquierda")];
 
@@ -583,7 +598,8 @@ public partial class MainWindow : Window
             (int)StepSlider.Value,
             OsdCheck.IsChecked == true,
             PresetNoticesCheck.IsChecked == true,
-            CornerOptions[Math.Max(0, NoticeCornerCombo.SelectedIndex)].Value));
+            CornerOptions[Math.Max(0, NoticeCornerCombo.SelectedIndex)].Value,
+            HeadphoneNoticesCheck.IsChecked == true));
         LoadOptions();
         SavedText.Text = saved
             ? $"Guardado a las {DateTime.Now:HH:mm:ss}"
