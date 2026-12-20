@@ -122,6 +122,8 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Menú de bandeja: preset actual, forzar uno a mano y "Asignar preset a <última app>".
 - [x] Verificado con el usuario (2026-12-19): cambio instantáneo, manual y por regla, sin cortes.
       APO carga bien los presets con tilde (`Música.txt`).
+- [x] Nombre visible de las apps (descripción del .exe; apps de la Store vía su ventana real).
+- [x] Cerrada como `v0.2.0` (2026-12-19).
 
 ### Fase 3 — ChatMix · `v0.3.0`
 - [ ] `ChatMixService` (volumen por proceso).
