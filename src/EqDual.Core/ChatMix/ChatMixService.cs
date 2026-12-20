@@ -20,11 +20,12 @@ namespace EqDual.Core.ChatMix;
 /// </summary>
 public sealed class ChatMixService : IDisposable
 {
-    /// <summary>Nivel del usuario y último volumen que puso esta app, por ejecutable (en minúsculas).</summary>
+    /// <summary>Nivel del usuario, último volumen que puso EqDual y el factor del ChatMix con que lo puso.</summary>
     public sealed class AppVolume
     {
         public float Base { get; set; } = 1f;
         public float LastSet { get; set; } = -1f;
+        public float LastFactor { get; set; } = 1f;
     }
 
     private readonly HashSet<string> _chatProcesses;
@@ -34,9 +35,10 @@ public sealed class ChatMixService : IDisposable
 
     // Solo se tocan en el hilo de trabajo
     private readonly List<(MMDevice Device, AudioSessionManager Manager)> _devices = [];
-    private readonly Dictionary<string, AppVolume> _apps;
+    private readonly Dictionary<string, AppVolume> _apps;             // por ejecutable, en disco
+    private readonly Dictionary<string, AppVolume> _sessions = [];    // por sesión, en memoria
+    private Dictionary<string, (float LastSet, float LastFactor)> _appsBeforePass = [];
     private bool _stateDirty;
-    private Dictionary<string, float> _passLastSet = [];
     private volatile bool _sessionsChanged;
 
     private int _value;
@@ -145,14 +147,17 @@ public sealed class ChatMixService : IDisposable
         }
     }
 
-    private void ApplyAll()
+    private void ApplyAll() => ApplyAll(ChatMixCurve.Factors(Value));
+
+    private void ApplyAll((float Game, float Chat) factors)
     {
-        var (game, chat) = ChatMixCurve.Factors(Value);
         var refresh = _sessionsChanged;
         _sessionsChanged = false;
-        // Una app puede tener varias sesiones: todas se comparan con lo que EqDual había puesto antes
-        // de esta pasada (si no, tras ajustar la primera, las demás parecerían cambiadas por el usuario)
-        _passLastSet = _apps.ToDictionary(kv => kv.Key, kv => kv.Value.LastSet, StringComparer.OrdinalIgnoreCase);
+        // Las sesiones nuevas de una app se comparan con lo que EqDual había dejado antes de esta pasada
+        // (si no, tras ajustar una, las demás de la misma app parecerían cambiadas por el usuario)
+        _appsBeforePass = _apps.ToDictionary(kv => kv.Key, kv => (kv.Value.LastSet, kv.Value.LastFactor),
+            StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>();
         foreach (var (_, manager) in _devices)
         {
             try
@@ -164,7 +169,7 @@ public sealed class ChatMixService : IDisposable
                 {
                     try
                     {
-                        ApplyTo(sessions[i], game, chat);
+                        ApplyTo(sessions[i], factors, seen);
                     }
                     catch (Exception ex)
                     {
@@ -178,38 +183,59 @@ public sealed class ChatMixService : IDisposable
                 Log.Error($"ChatMix: no se pudieron leer las sesiones: {ex.Message}");
             }
         }
+        foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList()) _sessions.Remove(id);
     }
 
-    private void ApplyTo(AudioSessionControl session, float game, float chat)
+    private void ApplyTo(AudioSessionControl session, (float Game, float Chat) factors, HashSet<string> seen)
     {
         if (session.IsSystemSoundsSession || session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateExpired)
             return;
         var exe = ProcessInfo.ExeName(session.GetProcessID);
         if (exe is null || exe.Equals("EqDual.exe", StringComparison.OrdinalIgnoreCase)) return;
-        var factor = _chatProcesses.Contains(exe) ? chat : game;
+        var id = session.GetSessionInstanceIdentifier;
+        seen.Add(id);
+        var factor = _chatProcesses.Contains(exe) ? factors.Chat : factors.Game;
         var volume = session.SimpleAudioVolume;
         var current = volume.Volume;
         var key = exe.ToLowerInvariant();
-
         _apps.TryGetValue(key, out var app);
-        var (baseVolume, target) = ChatMixCurve.Resolve(app?.Base, _passLastSet.GetValueOrDefault(key, -1f), current, factor);
-        if (app is null) _apps[key] = app = new AppVolume();
-        if (Math.Abs(app.Base - baseVolume) > 0.0001f) _stateDirty = true;
-        app.Base = baseVolume;
 
-        if (Math.Abs(current - target) > 0.001f) volume.Volume = target;
-        if (Math.Abs(app.LastSet - target) > 0.0001f)
+        // Cada sesión lleva su propio seguimiento; una sesión nueva parte de lo último que se sabe de su app
+        // (Windows la abre con el volumen que recuerda para esa app)
+        if (!_sessions.TryGetValue(id, out var tracked))
         {
+            var before = _appsBeforePass.TryGetValue(key, out var b) ? b : (LastSet: -1f, LastFactor: 1f);
+            tracked = new AppVolume { Base = app?.Base ?? 1f, LastSet = app is null ? -1f : before.LastSet, LastFactor = before.LastFactor };
+            _sessions[id] = tracked;
+            var (newBase, _) = ChatMixCurve.Resolve(app?.Base, tracked.LastSet, tracked.LastFactor, current, 1f);
+            tracked.Base = newBase;
+        }
+        else
+        {
+            (tracked.Base, _) = ChatMixCurve.Resolve(tracked.Base, tracked.LastSet, tracked.LastFactor, current, 1f);
+        }
+
+        var target = Math.Clamp(tracked.Base * factor, 0f, 1f);
+        if (Math.Abs(current - target) > 0.001f) volume.Volume = target;
+        tracked.LastSet = target;
+        tracked.LastFactor = factor;
+
+        // Lo último de la app se guarda en disco para sus próximas sesiones (y entre reinicios)
+        app ??= _apps[key] = new AppVolume();
+        if (Math.Abs(app.Base - tracked.Base) > 0.0001f || Math.Abs(app.LastSet - target) > 0.0001f
+            || Math.Abs(app.LastFactor - factor) > 0.0001f)
+        {
+            app.Base = tracked.Base;
             app.LastSet = target;
+            app.LastFactor = factor;
             _stateDirty = true;
         }
     }
 
     private void Restore()
     {
-        Volatile.Write(ref _value, 0);
         _sessionsChanged = true;
-        ApplyAll(); // con factor 1 todas las apps vuelven a su nivel base
+        ApplyAll((1f, 1f)); // factor 1 explícito: todas las apps vuelven a su nivel base
         SaveState();
     }
 
