@@ -42,6 +42,31 @@ internal sealed class ChannelModel : Observable
     public Visibility EmptyVisibility => Apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string VolumeText => $"{_volume} %";
 
+    private bool _isDropTarget;
+
+    /// <summary>Se está arrastrando una app encima (la tarjeta se resalta con el color del canal).</summary>
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set
+        {
+            if (value == _isDropTarget) return;
+            _isDropTarget = value;
+            Raise();
+        }
+    }
+
+    public void Add(AppRowModel row)
+    {
+        Apps.Add(row);
+        Raise(nameof(EmptyVisibility));
+    }
+
+    public void Remove(AppRowModel row)
+    {
+        if (Apps.Remove(row)) Raise(nameof(EmptyVisibility));
+    }
+
     public int Volume
     {
         get => _volume;
@@ -104,11 +129,11 @@ internal sealed class AppRowModel : Observable
         Name = path is null ? Exe : ForegroundWatcher.DisplayNameFor(path, (uint)app.ProcessId);
         Icon = path is null ? null : IconFor(path);
 
-        // Clic derecho: mover de canal
+        // Clic derecho: mover de canal (alternativa a arrastrar el bloque)
         Menu = new ContextMenu();
         foreach (var (channel, label) in new[] { (MixerChannel.Game, "Juego"), (MixerChannel.Chat, "Chat"), (MixerChannel.Media, "Media") })
         {
-            var item = new MenuItem { Header = $"Mover a {label}", IsEnabled = channel != app.Channel };
+            var item = new MenuItem { Header = $"Mover a {label}", Tag = channel };
             item.Click += (_, _) =>
             {
                 host.MoveAppToChannel(Exe, channel);
@@ -116,6 +141,13 @@ internal sealed class AppRowModel : Observable
             };
             Menu.Items.Add(item);
         }
+        SetChannel(app.Channel);
+    }
+
+    /// <summary>Canal actual: deshabilita su opción en el menú.</summary>
+    public void SetChannel(MixerChannel channel)
+    {
+        foreach (MenuItem item in Menu.Items) item.IsEnabled = (MixerChannel)item.Tag != channel;
     }
 
     public string Exe { get; }

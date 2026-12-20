@@ -128,7 +128,19 @@
 
         <!-- Tarjeta de canal del mezclador -->
         <DataTemplate x:Key="ChannelTemplate">
-            <Border Style="{StaticResource Card}" Margin="0,0,16,0">
+            <!-- Cada tarjeta recibe bloques de app arrastrados desde otro canal -->
+            <Border Margin="0,0,16,0" AllowDrop="True"
+                    DragEnter="Channel_DragOver" DragOver="Channel_DragOver" DragLeave="Channel_DragLeave" Drop="Channel_Drop">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                <Setter Property="BorderBrush" Value="{Binding Brush}" />
+                                <Setter Property="BorderThickness" Value="2" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding VolumeText}" Style="{StaticResource Small}" FontSize="13" VerticalAlignment="Center" />
@@ -146,17 +158,25 @@
                             <ItemsControl ItemsSource="{Binding Apps}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="0,0,0,12" Background="Transparent" ToolTip="{Binding Exe}"
-                                                    ContextMenu="{Binding Menu}">
-                                            <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding VolumeText}" Style="{StaticResource Small}" FontSize="13" />
-                                                <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
-                                                <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                            </DockPanel>
-                                            <Slider Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" Margin="0,4,0,0"
-                                                    Foreground="{Binding DataContext.Brush, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=1}}"
-                                                    IsMoveToPointEnabled="True" AutomationProperties.Name="{Binding Name}" />
-                                        </StackPanel>
+                                        <!-- Bloque de app: se arrastra desde la fila del nombre (el slider no inicia arrastres) -->
+                                        <Border Margin="0,0,0,8" Padding="10,8,10,4" CornerRadius="8" ToolTip="{Binding Exe}"
+                                                Background="{DynamicResource EqSelectedBrush}" BorderBrush="{DynamicResource EqBorderBrush}" BorderThickness="1"
+                                                ContextMenu="{Binding Menu}">
+                                            <StackPanel>
+                                                <DockPanel Background="Transparent" Cursor="SizeAll"
+                                                           PreviewMouseLeftButtonDown="AppBlock_MouseDown" MouseMove="AppBlock_MouseMove">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding VolumeText}" Style="{StaticResource Small}" FontSize="13" />
+                                                    <Path DockPanel.Dock="Left" Data="M2 1h2v2H2zM6 1h2v2H6zM2 5h2v2H2zM6 5h2v2H6zM2 9h2v2H2zM6 9h2v2H6z"
+                                                          Fill="{DynamicResource EqTextDimBrush}" Width="8" Height="11" Stretch="Uniform"
+                                                          VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <Slider Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" Margin="0,2,0,0"
+                                                        Foreground="{Binding DataContext.Brush, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=1}}"
+                                                        IsMoveToPointEnabled="True" AutomationProperties.Name="{Binding Name}" />
+                                            </StackPanel>
+                                        </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

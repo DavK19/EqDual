@@ -208,6 +208,126 @@ public partial class MainWindow : Window
         }
     }
 
+    // --- Arrastrar bloques de app entre canales ---
+
+    private const string DragFormat = "EqDual.AppRow";
+    private Point _dragStart;
+    private AppRowModel? _dragRow;
+    private System.Windows.Controls.Primitives.Popup? _dragGhost;
+
+    private void AppBlock_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(this);
+        _dragRow = (sender as FrameworkElement)?.DataContext as AppRowModel;
+    }
+
+    private void AppBlock_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_dragRow is null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+        var delta = e.GetPosition(this) - _dragStart;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+
+        var row = _dragRow;
+        _dragRow = null;
+        var block = (sender as FrameworkElement)?.Parent is FrameworkElement panel ? panel.Parent as FrameworkElement : null;
+        if (block is not null) block.Opacity = 0.4;
+        ShowGhost(row);
+        var source = (UIElement)sender;
+        GiveFeedbackEventHandler follow = (_, _) => MoveGhost(); // también fuera de las tarjetas
+        source.GiveFeedback += follow;
+        try
+        {
+            DragDrop.DoDragDrop(source, new DataObject(DragFormat, row), DragDropEffects.Move);
+        }
+        finally
+        {
+            source.GiveFeedback -= follow;
+            if (block is not null) block.Opacity = 1;
+            HideGhost();
+            foreach (var channel in _channels) channel.IsDropTarget = false;
+        }
+    }
+
+    private void Channel_DragOver(object sender, DragEventArgs e)
+    {
+        var target = (sender as FrameworkElement)?.DataContext as ChannelModel;
+        var row = e.Data.GetData(DragFormat) as AppRowModel;
+        var valid = target is not null && row is not null && !target.Apps.Contains(row);
+        e.Effects = valid ? DragDropEffects.Move : DragDropEffects.None;
+        foreach (var channel in _channels) channel.IsDropTarget = valid && channel == target;
+        MoveGhost();
+        e.Handled = true;
+    }
+
+    private void Channel_DragLeave(object sender, DragEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ChannelModel channel) channel.IsDropTarget = false;
+    }
+
+    private void Channel_Drop(object sender, DragEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not ChannelModel target
+            || e.Data.GetData(DragFormat) is not AppRowModel row || target.Apps.Contains(row)) return;
+        // Se mueve al momento en la vista (sin esperar a releer las sesiones) y se guarda
+        foreach (var channel in _channels) channel.Remove(row);
+        target.Add(row);
+        _host.MoveAppToChannel(row.Exe, target.Channel);
+        row.SetChannel(target.Channel);
+        e.Handled = true;
+    }
+
+    /// <summary>Bloque fantasma que sigue al puntero mientras se arrastra.</summary>
+    private void ShowGhost(AppRowModel row)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        if (row.Icon is not null) content.Children.Add(new Image { Source = row.Icon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) });
+        content.Children.Add(new TextBlock { Text = row.Name, FontSize = 13, Foreground = (Brush)FindResource("EqTextBrush") });
+        var chip = new Border
+        {
+            Child = content,
+            Padding = new Thickness(12, 8, 12, 8),
+            CornerRadius = new CornerRadius(8),
+            Background = (Brush)FindResource("EqSelectedBrush"),
+            BorderBrush = (Brush)FindResource("EqAccentBrush"),
+            BorderThickness = new Thickness(1),
+            Opacity = 0.95,
+            IsHitTestVisible = false,
+        };
+        _dragGhost = new System.Windows.Controls.Primitives.Popup
+        {
+            Child = chip,
+            AllowsTransparency = true,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Absolute,
+            IsHitTestVisible = false,
+        };
+        MoveGhost();
+        _dragGhost.IsOpen = true;
+    }
+
+    private void MoveGhost()
+    {
+        if (_dragGhost is null || !GetCursorPos(out var p)) return;
+        // El popup se ubica en píxeles de pantalla convertidos a unidades WPF
+        var source = PresentationSource.FromVisual(this);
+        var m = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        var pt = m.Transform(new Point(p.X, p.Y));
+        _dragGhost.HorizontalOffset = pt.X + 12;
+        _dragGhost.VerticalOffset = pt.Y + 8;
+    }
+
+    private void HideGhost()
+    {
+        if (_dragGhost is not null) _dragGhost.IsOpen = false;
+        _dragGhost = null;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct CursorPoint { public int X, Y; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out CursorPoint point);
+
     /// <summary>Aplica tema, color de resalte y animaciones, y refleja la selección en Apariencia.</summary>
     public void ApplyAppearance(Appearance look)
     {
