@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using EqDual.Core.Audio;
+using EqDual.Core.Presets;
 using EqDual.Core.Settings;
 
 namespace EqDual.App;
@@ -103,8 +104,115 @@ public partial class MainWindow
         HpMicCombo.ItemsSource = mics;
         HpMicCombo.SelectedItem = selectedMic;
 
-        HpCorrectionText.Text = $"Archivo {profile.CorrectionPreset} en la carpeta correction de Equalizer APO. " +
-            "Se aplica sola al conectar este audífono.";
+        ShowVariants(profile);
+    }
+
+    // ---- Variantes de la corrección ----
+
+    private void ShowVariants(HeadphoneProfile profile)
+    {
+        var active = profile.ActiveVariant();
+        HpVariants.Children.Clear();
+        foreach (var v in profile.AllVariants())
+        {
+            var chip = new RadioButton
+            {
+                Content = v.Name,
+                GroupName = "HpVariants",
+                IsChecked = v == active,
+                Style = (Style)FindResource("Chip"),
+                ToolTip = v.File,
+            };
+            var name = v.Name;
+            chip.Click += (_, _) => SetVariant(profile.Name, name);
+            var remove = new MenuItem { Header = "Quitar variante", IsEnabled = profile.AllVariants().Count > 1 };
+            remove.Click += (_, _) => RemoveVariant(profile.Name, name);
+            chip.ContextMenu = new ContextMenu { Items = { remove } };
+            HpVariants.Children.Add(chip);
+        }
+        var add = new Button { Content = "+ Variante", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 8) };
+        add.Click += (_, _) => AddVariantMenu(profile, add);
+        HpVariants.Children.Add(add);
+
+        var correction = _host.ReadCorrection(profile.Name);
+        HpCurve.SetFilters(correction.Filters);
+        HpCorrectionText.Text = correction.Other.Count > 0
+            ? $"Variante activa: «{active.Name}» ({active.File}). Tiene líneas que EqDual no dibuja (GraphicEQ, Channel…)."
+            : correction.Filters.Count == 0
+                ? $"Variante activa: «{active.Name}», todavía sin bandas. Busca la de tu modelo en AutoEq o pulsa Editar."
+                : $"Variante activa: «{active.Name}». Al conectar este audífono se aplica sola.";
+    }
+
+    private void SetVariant(string headphone, string variant)
+    {
+        var error = _host.SetActiveVariant(headphone, variant);
+        LoadHeadphones(headphone);
+        ShowHpError(error);
+    }
+
+    private void RemoveVariant(string headphone, string variant)
+    {
+        if (MessageBox.Show(this, $"¿Quitar la variante «{variant}»? Su archivo se conserva en la carpeta correction.",
+                "Quitar variante", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        var error = _host.RemoveVariant(headphone, variant);
+        LoadHeadphones(headphone);
+        ShowHpError(error);
+    }
+
+    /// <summary>Variantes de partida: copia de la activa, con o sin un ajuste suave encima.</summary>
+    private void AddVariantMenu(HeadphoneProfile profile, Button anchor)
+    {
+        var active = profile.ActiveVariant().Name;
+        (string Label, string Name, ParametricFilter? Extra)[] templates =
+        [
+            ($"Copia de «{active}»", $"{active} (copia)", null),
+            ("Más graves (+4 dB bajo 105 Hz)", "Más graves", new ParametricFilter(FilterType.LowShelf, 105, 4, 0.71)),
+            ("Menos graves (−3 dB bajo 105 Hz)", "Menos graves", new ParametricFilter(FilterType.LowShelf, 105, -3, 0.71)),
+            ("Más brillo (+2 dB sobre 8 kHz)", "Más brillo", new ParametricFilter(FilterType.HighShelf, 8000, 2, 0.71)),
+        ];
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var t in templates)
+        {
+            var item = new MenuItem { Header = t.Label };
+            item.Click += (_, _) => AddVariant(profile.Name, t.Name, t.Extra);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void AddVariant(string headphone, string suggested, ParametricFilter? extra)
+    {
+        var name = InputDialog.Ask(this, "Variante nueva", "Nombre de la variante", suggested, n => _host.ValidateVariantName(headphone, n));
+        if (name is null) return;
+        var current = _host.ReadCorrection(headphone);
+        if (current.Other.Count > 0)
+        {
+            ShowHpError("La corrección activa tiene líneas que EqDual no maneja (GraphicEQ, Channel…): no se puede copiar sin perderlas.");
+            return;
+        }
+        var filters = extra is null ? current.Filters : current.Filters.Append(extra).ToList();
+        // El preamp se recalcula para la curva nueva (como en AutoEq: el justo para no saturar)
+        var preamp = PresetLibrary.PreampCompensation(new ParametricPreset(0, filters).PeakGainDb());
+        var error = _host.AddVariant(headphone, name, new ParametricPreset(preamp, filters, comments: current.Comments));
+        LoadHeadphones(headphone);
+        ShowHpError(error);
+    }
+
+    private void HpAutoEq_Click(object sender, RoutedEventArgs e)
+    {
+        if (HeadphoneListBox.SelectedItem is not HeadphoneRow row) return;
+        if (AutoEqDialog.Show(this, _host, row.Profile.Name)) LoadHeadphones(row.Profile.Name);
+    }
+
+    private void HpEditCorrection_Click(object sender, RoutedEventArgs e)
+    {
+        if (HeadphoneListBox.SelectedItem is HeadphoneRow row) ShowEqualizerFor(row.Profile.Name);
+    }
+
+    private void ShowHpError(string? error)
+    {
+        HpError.Text = error ?? "";
+        HpError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static DeviceItem AddMissing(List<DeviceItem> mics, string pattern)

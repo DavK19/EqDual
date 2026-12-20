@@ -1050,6 +1050,187 @@ public sealed class AppHost : IDisposable
         return null;
     }
 
+    // ---- Variantes de la corrección ----
+
+    /// <summary>Reemplaza un audífono en la configuración (en memoria y en disco). Llamar dentro de <c>_gate</c>.</summary>
+    private void ReplaceHeadphone(int index, HeadphoneProfile profile)
+    {
+        var headphones = _settings.Headphones.ToList();
+        headphones[index] = profile;
+        _settings.Headphones = headphones;
+        _store.TryUpdate(s => s.Headphones = headphones);
+    }
+
+    /// <summary>Elige la variante de corrección de un audífono; se oye al momento si está conectado.</summary>
+    public string? SetActiveVariant(string headphone, string variant)
+    {
+        lock (_gate)
+        {
+            var index = _settings.Headphones.FindIndex(h => h.Name == headphone);
+            if (index < 0) return "Ese audífono ya no existe.";
+            var profile = _settings.Headphones[index];
+            var variants = profile.AllVariants();
+            if (variants.FirstOrDefault(v => v.Name == variant) is not { } chosen) return "Esa variante ya no existe.";
+            ReplaceHeadphone(index, profile with { CorrectionPreset = chosen.File, Variants = variants });
+            Log.Info($"Corrección de {headphone}: variante «{variant}»");
+            _connected = []; // los conectados guardan el perfil: se releen con la variante nueva
+            WriteApoConfig();
+        }
+        RefreshDevices();
+        RaiseStateChanged();
+        return null;
+    }
+
+    /// <summary>Error si el nombre no sirve para una variante nueva de ese audífono, o <c>null</c>.</summary>
+    public string? ValidateVariantName(string headphone, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Escribe un nombre.";
+        if (name.Length > 40) return "El nombre es demasiado largo (máximo 40 letras).";
+        lock (_gate)
+        {
+            var profile = _settings.Headphones.FirstOrDefault(h => h.Name == headphone);
+            if (profile is null) return "Ese audífono ya no existe.";
+            return profile.AllVariants().Any(v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ? $"Ya hay una variante llamada «{name}»." : null;
+        }
+    }
+
+    /// <summary>Crea una variante con esa curva y la deja activa.</summary>
+    public string? AddVariant(string headphone, string name, ParametricPreset content)
+    {
+        name = name.Trim();
+        if (ValidateVariantName(headphone, name) is { } invalid) return invalid;
+        try
+        {
+            lock (_gate)
+            {
+                var index = _settings.Headphones.FindIndex(h => h.Name == headphone);
+                if (index < 0) return "Ese audífono ya no existe.";
+                var profile = _settings.Headphones[index];
+                var dir = Path.Combine(_settings.ApoEqDualDirectory, "correction");
+                Directory.CreateDirectory(dir);
+                var stem = SafeFileName($"{headphone} - {name}");
+                var file = stem + ".txt";
+                for (var n = 2; File.Exists(Path.Combine(dir, file)); n++) file = $"{stem} ({n}).txt";
+                AtomicFile.WriteAllText(Path.Combine(dir, file), content.Format());
+                var variants = profile.AllVariants().Append(new CorrectionVariant(name, file)).ToList();
+                ReplaceHeadphone(index, profile with { CorrectionPreset = file, Variants = variants });
+                Log.Info($"Variante nueva de {headphone}: «{name}» ({file})");
+                _connected = [];
+                WriteApoConfig();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo crear la variante {name} de {headphone}: {ex.Message}");
+            return $"No se pudo guardar: {ex.Message}";
+        }
+        RefreshDevices();
+        RaiseStateChanged();
+        return null;
+    }
+
+    /// <summary>Quita una variante (su archivo se conserva). La última no se quita; si era la activa, pasa la primera.</summary>
+    public string? RemoveVariant(string headphone, string name)
+    {
+        lock (_gate)
+        {
+            var index = _settings.Headphones.FindIndex(h => h.Name == headphone);
+            if (index < 0) return "Ese audífono ya no existe.";
+            var profile = _settings.Headphones[index];
+            var variants = profile.AllVariants().ToList();
+            if (variants.Count <= 1) return "El audífono necesita al menos una variante.";
+            if (variants.RemoveAll(v => v.Name == name) == 0) return null;
+            var active = variants.Any(v => v.File.Equals(profile.CorrectionPreset, StringComparison.OrdinalIgnoreCase))
+                ? profile.CorrectionPreset : variants[0].File;
+            ReplaceHeadphone(index, profile with { CorrectionPreset = active, Variants = variants });
+            Log.Info($"Variante quitada de {headphone}: «{name}»");
+            _connected = [];
+            WriteApoConfig();
+        }
+        RefreshDevices();
+        RaiseStateChanged();
+        return null;
+    }
+
+    private static string SafeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        return clean.Length == 0 ? "correccion" : clean;
+    }
+
+    // ---- AutoEq ----
+
+    private static readonly HttpClient Http = CreateHttp();
+    private IReadOnlyList<AutoEqEntry>? _autoEq;
+
+    private static HttpClient CreateHttp()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("EqDual");
+        return http;
+    }
+
+    private string AutoEqCachePath => Path.Combine(Path.GetDirectoryName(_store.FilePath) ?? ".", "autoeq-index.md");
+
+    /// <summary>
+    /// Busca en el índice de AutoEq. El índice (~1 MB) se descarga la primera vez y se guarda una semana; sin conexión
+    /// se usa el guardado aunque sea viejo.
+    /// </summary>
+    public async Task<(IReadOnlyList<AutoEqEntry> Results, string? Error)> SearchAutoEqAsync(string query, CancellationToken ct = default)
+    {
+        if (_autoEq is null)
+        {
+            var cache = AutoEqCachePath;
+            string? text = null;
+            if (File.Exists(cache) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < TimeSpan.FromDays(7))
+                text = await File.ReadAllTextAsync(cache, ct);
+            if (text is null)
+            {
+                try
+                {
+                    text = await Http.GetStringAsync(AutoEqIndex.IndexUrl, ct);
+                    AtomicFile.WriteAllText(cache, text);
+                    Log.Info("Índice de AutoEq descargado");
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+                {
+                    if (ct.IsCancellationRequested) throw;
+                    Log.Error($"No se pudo descargar el índice de AutoEq: {ex.Message}");
+                    if (File.Exists(cache)) text = await File.ReadAllTextAsync(cache, CancellationToken.None);
+                    else return ([], "No se pudo descargar la lista de AutoEq. Revisa la conexión a internet.");
+                }
+            }
+            var entries = AutoEqIndex.Parse(text);
+            if (entries.Count == 0) return ([], "La lista de AutoEq llegó vacía o en un formato desconocido.");
+            _autoEq = entries;
+        }
+        return (AutoEqIndex.Search(_autoEq, query), null);
+    }
+
+    /// <summary>Descarga la corrección de AutoEq de una medición y la agrega como variante activa del audífono.</summary>
+    public async Task<string?> AddAutoEqVariantAsync(string headphone, AutoEqEntry entry, string variantName, CancellationToken ct = default)
+    {
+        string text;
+        try
+        {
+            text = await Http.GetStringAsync(AutoEqIndex.ParametricUrl(entry), ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            if (ct.IsCancellationRequested) throw;
+            Log.Error($"No se pudo descargar la corrección de AutoEq de {entry.Name}: {ex.Message}");
+            return "No se pudo descargar esa corrección. Revisa la conexión a internet.";
+        }
+        var parsed = ParametricPreset.Parse(text);
+        if (parsed.Filters.Count == 0) return "Esa medición no tiene una corrección paramétrica que EqDual entienda.";
+        var preset = new ParametricPreset(parsed.PreampDb, parsed.Filters,
+            comments: [$"AutoEq: {entry.Name} ({entry.SourceLabel})", "https://github.com/jaakkopasanen/AutoEq"]);
+        return AddVariant(headphone, variantName, preset);
+    }
+
     /// <summary>Si la barra lateral de la ventana está minimizada.</summary>
     public bool SidebarCollapsed
     {

@@ -11,7 +11,8 @@ public class SettingsStoreTests
         File.WriteAllText(path, """
             {
               "Headphones": [
-                { "Name": "", "DevicePattern": "UGREEN", "CorrectionPreset": "TruthearGate.txt" },
+                { "Name": "", "DevicePattern": "UGREEN", "CorrectionPreset": "TruthearGate.txt",
+                  "Variants": [ { "Name": "Más graves", "File": "UGREEN - Más graves.txt" }, null ] },
                 { "Name": "Sin preset", "DevicePattern": "Nova", "CorrectionPreset": null },
                 null
               ],
@@ -26,6 +27,8 @@ public class SettingsStoreTests
 
             var h = Assert.Single(s.Headphones);
             Assert.Equal("UGREEN", h.Name); // sin nombre: se usa el patrón
+            // La corrección activa no estaba en la lista de variantes: se agrega como «Neutra»
+            Assert.Equal([new("Neutra", "TruthearGate.txt"), new("Más graves", "UGREEN - Más graves.txt")], h.AllVariants());
             Assert.Empty(s.ExcludePatterns);
             Assert.Equal("Música", Assert.Single(s.AppRules).Value); // regla repetida con otras mayúsculas: gana la última
             Assert.Equal(new AppSettings().ApoEqDualDirectory, s.ApoEqDualDirectory);

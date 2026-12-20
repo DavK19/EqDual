@@ -166,6 +166,11 @@ public partial class MainWindow
         EqCurve.HandleFill = (Brush)FindResource("EqCardBrush");
         EqCurve.TextBrush = (Brush)FindResource("EqTextBrush");
         EqCurve.InvalidateVisual();
+        HpCurve.Accent = EqCurve.Accent;
+        HpCurve.GridBrush = EqCurve.GridBrush;
+        HpCurve.ZeroBrush = EqCurve.ZeroBrush;
+        HpCurve.LabelBrush = EqCurve.LabelBrush;
+        HpCurve.InvalidateVisual();
     }
 
     /// <summary>Al entrar a la página: la lista según la pestaña (conserva lo elegido).</summary>
@@ -180,13 +185,14 @@ public partial class MainWindow
             EqListButtons.Visibility = TabIsCorrection ? Visibility.Collapsed : Visibility.Visible;
             EqSaveAsButton.Visibility = TabIsCorrection ? Visibility.Collapsed : Visibility.Visible;
             EqList.ItemsSource = items.Select(i => new ListBoxItem { Content = i, Tag = i, ContextMenu = EqItemMenu(i) }).ToList();
-            var target = select ?? _eqItem ?? (TabIsCorrection ? _host.State.Headphone?.Profile.Name : _host.State.UsePreset);
+            var target = select ?? _eqPendingSelect ?? _eqItem ?? (TabIsCorrection ? _host.State.Headphone?.Profile.Name : _host.State.UsePreset);
             EqList.SelectedItem = EqList.Items.Cast<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == target)
                 ?? EqList.Items.Cast<ListBoxItem>().FirstOrDefault();
         }
         finally
         {
             _eqLoading = false;
+            _eqPendingSelect = null;
         }
         var selected = (EqList.SelectedItem as ListBoxItem)?.Tag as string;
         // Con cambios sin guardar en el mismo elemento (p. ej. al borrar otro preset) no se relee: se perderían
@@ -248,6 +254,26 @@ public partial class MainWindow
         return true;
     }
 
+    /// <summary>Abre el Ecualizador en la corrección de un audífono (botón «Editar» de Audífonos).</summary>
+    internal void ShowEqualizerFor(string headphone)
+    {
+        _eqLoading = true;
+        EqCorrectionTab.IsChecked = true;
+        _eqLoading = false;
+        if (_eqDirty && !(_eqIsCorrection && _eqItem == headphone) && !ConfirmLeaveEq())
+        {
+            _eqLoading = true;
+            (_eqIsCorrection ? EqCorrectionTab : EqUseTab).IsChecked = true;
+            _eqLoading = false;
+            return;
+        }
+        if (!(_eqIsCorrection && _eqItem == headphone)) DiscardPreviewItem();
+        _eqPendingSelect = headphone;
+        NavList.SelectedIndex = 1; // Ecualizador (carga la lista con la pestaña ya elegida)
+    }
+
+    private string? _eqPendingSelect;
+
     /// <summary>Al ir a otra página: guardar o descartar lo editado y volver a oír lo guardado.</summary>
     private void LeaveEqualizer()
     {
@@ -269,7 +295,8 @@ public partial class MainWindow
         EqCompareCheck.IsChecked = false;
         SetBands(_eqOriginal.Filters);
         SetDirty(false);
-        EqTitle.Text = item ?? "";
+        EqTitle.Text = item is not null && _eqIsCorrection
+            && _host.Headphones.FirstOrDefault(h => h.Name == item) is { } hp ? $"{item} · {hp.ActiveVariant().Name}" : item ?? "";
         EqMessage.Text = _eqOriginal.Other.Count > 0
             ? "Este archivo tiene líneas que el editor no maneja (GraphicEQ, Channel…): edítalo con el editor de Equalizer APO para no perderlas."
             : EqReadOnly ? "Plano no se edita: crea un preset nuevo para tus ajustes." : "";

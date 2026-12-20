@@ -1,16 +1,40 @@
 namespace EqDual.Core.Settings;
 
-/// <summary>Un audífono configurado: cómo reconocerlo y qué corrección de EQ aplicarle.</summary>
-/// <param name="Name">Nombre visible, por ejemplo "Truthear Gate".</param>
-/// <param name="DevicePattern">Texto que contiene el nombre del dispositivo en Windows (sin distinguir mayúsculas).
-/// Es el mismo criterio que usa la línea <c>Device:</c> de Equalizer APO.</param>
-/// <param name="CorrectionPreset">Archivo de corrección dentro de <c>eqdual\correction\</c>.</param>
-/// <summary>Audífono configurado.</summary>
+/// <summary>Una versión de la corrección de un audífono (p. ej. «Neutra» o «Más graves»).</summary>
+/// <param name="File">Archivo dentro de <c>eqdual\correction\</c>.</param>
+public sealed record CorrectionVariant(string Name, string File);
+
+/// <summary>Audífono configurado: cómo reconocerlo y qué corrección de EQ aplicarle.</summary>
 /// <param name="Name">Nombre propio que se muestra (p. ej. «Truthear Gate»).</param>
 /// <param name="DevicePattern">Texto que reconoce su salida en el nombre de Windows (p. ej. «UGREEN»).</param>
-/// <param name="CorrectionPreset">Archivo de su EQ de corrección en <c>correction\</c>.</param>
+/// <param name="CorrectionPreset">Archivo de la corrección activa en <c>correction\</c> (el de la variante elegida).</param>
 /// <param name="MicrophonePattern">Micrófono elegido a mano (su id de Windows, o un texto de su nombre); <c>null</c> = el del mismo aparato.</param>
-public sealed record HeadphoneProfile(string Name, string DevicePattern, string CorrectionPreset, string? MicrophonePattern = null);
+/// <param name="Variants">Variantes de la corrección; <c>null</c> o vacía = una sola, «Neutra», con <paramref name="CorrectionPreset"/>.</param>
+public sealed record HeadphoneProfile(string Name, string DevicePattern, string CorrectionPreset, string? MicrophonePattern = null,
+    IReadOnlyList<CorrectionVariant>? Variants = null)
+{
+    public const string DefaultVariant = "Neutra";
+
+    /// <summary>Variantes, siempre con la activa incluida (los perfiles antiguos no tienen lista).</summary>
+    public IReadOnlyList<CorrectionVariant> AllVariants()
+    {
+        var list = (Variants ?? []).Where(v => v is not null && !string.IsNullOrWhiteSpace(v.Name) && !string.IsNullOrWhiteSpace(v.File)).ToList();
+        if (!list.Any(v => v.File.Equals(CorrectionPreset, StringComparison.OrdinalIgnoreCase)))
+            list.Insert(0, new CorrectionVariant(UniqueName(list, DefaultVariant), CorrectionPreset));
+        return list;
+    }
+
+    /// <summary>Variante activa (la del archivo <see cref="CorrectionPreset"/>).</summary>
+    public CorrectionVariant ActiveVariant() =>
+        AllVariants().First(v => v.File.Equals(CorrectionPreset, StringComparison.OrdinalIgnoreCase));
+
+    private static string UniqueName(List<CorrectionVariant> list, string name)
+    {
+        var candidate = name;
+        for (var n = 2; list.Any(v => v.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase)); n++) candidate = $"{name} ({n})";
+        return candidate;
+    }
+}
 
 public sealed class AppSettings
 {
