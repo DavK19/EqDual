@@ -79,7 +79,9 @@ public partial class MainWindow
 
         var devices = _host.GetAudioDevices();
         // Salida: las conectadas; si está desconectado, su patrón actual como primera opción
-        var outputs = devices.Where(d => d.Flow == DeviceFlow.Playback)
+        // Las salidas de otros audífonos no se ofrecen: dos en la misma salida sumarían sus correcciones
+        var taken = _host.ConnectedHeadphones.Where(m => m.Profile.Name != profile.Name).Select(m => m.Output.Id).ToHashSet();
+        var outputs = devices.Where(d => d.Flow == DeviceFlow.Playback && !taken.Contains(d.Id))
             .Select(d => new DeviceItem(d, d.Name, HeadphoneSelector.PatternFor(d))).ToList();
         DeviceItem? selectedOutput = match is null ? null : outputs.FirstOrDefault(o => o.Device!.Id == match.Output.Id);
         if (selectedOutput is null)
@@ -93,7 +95,8 @@ public partial class MainWindow
         // Micrófono: automático (el del mismo aparato) o uno elegido
         var auto = new DeviceItem(null, match?.Microphone is { } m ? $"Automático ({m.Name})" : "Automático (el del mismo aparato)", null);
         var mics = new List<DeviceItem> { auto };
-        mics.AddRange(devices.Where(d => d.Flow == DeviceFlow.Recording).Select(d => new DeviceItem(d, d.Name, d.Name)));
+        // Se guarda el id: dos micrófonos genéricos pueden llamarse igual
+        mics.AddRange(devices.Where(d => d.Flow == DeviceFlow.Recording).Select(d => new DeviceItem(d, d.Name, d.Id)));
         var selectedMic = profile.MicrophonePattern is { } micPattern
             ? mics.FirstOrDefault(i => i.Pattern == micPattern) ?? AddMissing(mics, micPattern)
             : auto;
@@ -106,7 +109,8 @@ public partial class MainWindow
 
     private static DeviceItem AddMissing(List<DeviceItem> mics, string pattern)
     {
-        var item = new DeviceItem(null, $"{pattern} (desconectado)", pattern);
+        var label = pattern.StartsWith('{') ? "Micrófono elegido (desconectado)" : $"{pattern} (desconectado)";
+        var item = new DeviceItem(null, label, pattern);
         mics.Add(item);
         return item;
     }

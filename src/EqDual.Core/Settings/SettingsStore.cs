@@ -98,6 +98,8 @@ public sealed class SettingsStore(string path)
                 && !string.IsNullOrWhiteSpace(h.DevicePattern)
                 && !string.IsNullOrWhiteSpace(h.CorrectionPreset))
             .Select(h => string.IsNullOrWhiteSpace(h.Name) ? h with { Name = h.DevicePattern } : h)
+            // El nombre identifica al audífono (preferido, active.txt): si se repite, queda el primero
+            .DistinctBy(h => h.Name.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToList();
         s.ExcludePatterns = (s.ExcludePatterns ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         s.IgnoredProcesses = (s.IgnoredProcesses ?? defaults.IgnoredProcesses).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();

@@ -32,7 +32,8 @@ public static class HeadphoneSelector
             // Micrófono: el elegido a mano; si no, el que coincide con el audífono o, si no hay, el del mismo aparato
             // (así también se encuentra el de un audífono con nombre genérico)
             var mic = profile.MicrophonePattern is { } micPattern
-                ? Find(devices, DeviceFlow.Recording, micPattern, [])
+                ? devices.FirstOrDefault(d => d.Flow == DeviceFlow.Recording && d.Id == micPattern) // elegido a mano: por id
+                  ?? Find(devices, DeviceFlow.Recording, micPattern, [])
                 : Find(devices, DeviceFlow.Recording, profile.DevicePattern, excludePatterns)
                   ?? SameDevice(devices, output);
             result.Add(new HeadphoneMatch(profile, output, mic));

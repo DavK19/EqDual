@@ -9,7 +9,7 @@ namespace EqDual.Core.Settings;
 /// <param name="Name">Nombre propio que se muestra (p. ej. «Truthear Gate»).</param>
 /// <param name="DevicePattern">Texto que reconoce su salida en el nombre de Windows (p. ej. «UGREEN»).</param>
 /// <param name="CorrectionPreset">Archivo de su EQ de corrección en <c>correction\</c>.</param>
-/// <param name="MicrophonePattern">Micrófono elegido a mano; <c>null</c> = el del mismo aparato.</param>
+/// <param name="MicrophonePattern">Micrófono elegido a mano (su id de Windows, o un texto de su nombre); <c>null</c> = el del mismo aparato.</param>
 public sealed record HeadphoneProfile(string Name, string DevicePattern, string CorrectionPreset, string? MicrophonePattern = null);
 
 public sealed class AppSettings

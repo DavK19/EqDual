@@ -549,7 +549,8 @@ public sealed class AppHost : IDisposable
         var path = Path.Combine(_settings.ApoEqDualDirectory, "active.txt");
         try
         {
-            var outputIds = _connected.ToDictionary(m => m.Profile.Name, m => m.Output.Id);
+            var outputIds = new Dictionary<string, string>();
+            foreach (var m in _connected) outputIds.TryAdd(m.Profile.Name, m.Output.Id);
             var content = ApoConfigBuilder.Build(_settings.Headphones, _presets.Load(_usePreset), outputIds);
             if (AtomicFile.WriteIfChanged(path, content)) Log.Info($"Config de APO actualizada ({_usePreset})");
         }
@@ -778,6 +779,10 @@ public sealed class AppHost : IDisposable
             if (index < 0) return "Ese audífono ya no existe.";
             if (_settings.Headphones.Any(h => h.Name != currentName && h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
                 return $"Ya hay un audífono llamado «{name}».";
+            // Dos audífonos en la misma salida sumarían sus correcciones
+            if (_connected.FirstOrDefault(m => m.Profile.Name != currentName
+                    && m.Output.Name.Contains(devicePattern, StringComparison.OrdinalIgnoreCase)) is { } taken)
+                return $"Esa salida ya es de «{taken.Profile.Name}».";
             var headphones = _settings.Headphones.ToList();
             headphones[index] = headphones[index] with { Name = name, DevicePattern = devicePattern, MicrophonePattern = microphonePattern };
             var preferred = _settings.PreferredHeadphone == currentName ? name : _settings.PreferredHeadphone;
@@ -786,7 +791,8 @@ public sealed class AppHost : IDisposable
             _store.TryUpdate(s => (s.Headphones, s.PreferredHeadphone) = (headphones, preferred));
             if (_lastHeadphone == currentName) _lastHeadphone = name; // un cambio de nombre no es otro audífono
             Log.Info($"Audífono actualizado: {currentName} → {name} («{devicePattern}», micrófono {microphonePattern ?? "automático"})");
-            _connected = []; // fuerza a releer y reescribir active.txt con los nuevos datos
+            _connected = []; // fuerza a releer los audífonos conectados con los nuevos datos
+            WriteApoConfig(); // y active.txt con el patrón nuevo, aunque no haya ninguno conectado
         }
         RefreshDevices();
         RaiseStateChanged();
