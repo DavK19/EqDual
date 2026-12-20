@@ -131,6 +131,9 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
       está encima) y atajos globales configurables (`RegisterHotKey`, sin hooks).
 - [x] Perilla del teclado (Yunzii AL80): Ctrl+girar = ChatMix, Ctrl+pulsar = centrar; sin Ctrl sigue
       siendo el volumen. Verificado con el usuario (2026-12-19).
+- [x] Volumen base por app guardado en disco (`chatmix-volumes.json`) para no acumular atenuación
+      entre reinicios; cierre ordenado al actualizar (`Local\EqDual.Exit`).
+- [x] Cerrada como `v0.3.0` (2026-12-19).
 - [ ] Indicador en pantalla (OSD) al cambiar el ChatMix dentro de un juego → Fase 4.
 - [ ] Idea: leer la rueda física de ChatMix de los Nova 5 (protocolo USB/HID, sin Sonar) → investigar.
 
