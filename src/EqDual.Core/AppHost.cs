@@ -64,6 +64,7 @@ public sealed class AppHost : IDisposable
     private HeadphoneMatch? _headphone;
     private IReadOnlyList<HeadphoneMatch> _connected = [];
     private readonly HashSet<string> _notifiedOutputs = new(StringComparer.OrdinalIgnoreCase); // avisadas en esta sesión
+    private readonly HashSet<string> _sessionDismissed = new(StringComparer.OrdinalIgnoreCase); // aparatos configurados en esta sesión
     private HashSet<string>? _activeOutputs; // salidas activas en la última lectura (null hasta la primera: al iniciar no se avisa)
     private string _usePreset;
     private ForegroundApp? _presetApp;
@@ -651,7 +652,7 @@ public sealed class AppHost : IDisposable
                     // Cada salida avisa una vez por sesión: una reconexión (suspensión, Bluetooth que se reconecta)
                     // no vuelve a avisar si ya se la ignoró o se pulsó «Ahora no»
                     newHeadphones = NewHeadphoneDetector.Find(_activeOutputs.Concat(_notifiedOutputs).ToHashSet(StringComparer.OrdinalIgnoreCase),
-                        devices, _settings.Headphones, _settings.ExcludePatterns, _settings.DismissedOutputs);
+                        devices, _settings.Headphones, _settings.ExcludePatterns, DismissedNow());
                     _notifiedOutputs.UnionWith(newHeadphones.SelectMany(o => o.OutputIds));
                 }
                 _activeOutputs = devices.Where(d => d.Flow == DeviceFlow.Playback).Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -711,7 +712,7 @@ public sealed class AppHost : IDisposable
         lock (_gate)
             return _settings.HeadphoneNotices
                 && notice.OutputIds.Append(device.Id).Any(id => _activeOutputs?.Contains(id) == true) // queda alguna salida del aparato
-                && !NewHeadphoneDetector.IsDismissed(device, _settings.DismissedOutputs)
+                && !NewHeadphoneDetector.IsDismissed(device, DismissedNow())
                 && !_settings.Headphones.Any(h => !string.IsNullOrWhiteSpace(h.DevicePattern)
                     && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase));
     }
@@ -725,6 +726,9 @@ public sealed class AppHost : IDisposable
             Log.Info($"No es un audífono: {notice.Device.Name}");
         }
     }
+
+    /// <summary>Descartados para siempre («No es un audífono») y en esta sesión (aparatos recién configurados).</summary>
+    private List<string> DismissedNow() => _settings.DismissedOutputs.Concat(_sessionDismissed).ToList();
 
     /// <summary>Guarda el aparato (y sus salidas) para no volver a avisar. Se llama con el candado tomado.</summary>
     private void DismissDevice(HeadphoneNotice notice)
@@ -752,8 +756,9 @@ public sealed class AppHost : IDisposable
         HeadphoneProfile profile;
         lock (_gate)
         {
-            // Las otras salidas del aparato (Altavoces junto a Auriculares) no deben avisar como si fuera otro
-            DismissDevice(notice);
+            // Las otras salidas del aparato (Altavoces junto a Auriculares) no avisan como si fuera otro. Solo en esta
+            // sesión: si luego se borra el audífono, el aparato debe poder avisar de nuevo
+            _sessionDismissed.UnionWith(notice.DismissKeys);
             // Ya reconocido (p. ej. se configuró desde otro aviso de la cola): no se duplica
             if (_settings.Headphones.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h.DevicePattern)
                     && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase)) is { } known)
