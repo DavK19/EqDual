@@ -182,7 +182,7 @@ internal sealed class TrayIcon : IDisposable
         _estadoPreset.Header = preset;
         _chatMixLabel.Header = chatMix;
         _updatingSlider = true;
-        _chatMixSlider.Value = s.ChatMix;
+        if (!_chatMixSlider.IsMouseCaptureWithin) _chatMixSlider.Value = s.ChatMix; // no saltar mientras se arrastra
         _updatingSlider = false;
         _icon.ToolTipText = $"EqDual\n{audifono}\n{preset}\n{chatMix}";
         _iconSource.Background = s.Headphone is null ? Inactivo : Activo;

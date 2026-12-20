@@ -72,7 +72,8 @@ public partial class MainWindow : Window
             var origen = s.IsManual ? "fijado a mano" : s.App is null ? "por defecto" : $"por {s.App.DisplayName}";
             PresetText.Text = $"Preset activo: {s.UsePreset} ({origen})";
             PresetCombo.SelectedItem = s.IsManual ? s.UsePreset : Automatic;
-            ChatMixSlider.Value = s.ChatMix;
+            // Mientras se arrastra, los estados que llegan con retraso harían saltar el control hacia atrás
+            if (!ChatMixSlider.IsMouseCaptureWithin) ChatMixSlider.Value = s.ChatMix;
             ChatMixText.Text = TrayIcon.ChatMixText(s.ChatMix);
         }
         finally
@@ -123,7 +124,7 @@ public partial class MainWindow : Window
         KeepLastCheck.IsChecked = o.KeepLastWhenNoRule;
         SwitchDevicesCheck.IsChecked = o.SwitchDefaultDevices;
         ChatProcessesBox.Text = string.Join(", ", o.ChatProcesses);
-        StepSlider.Value = Math.Clamp(o.ChatMixStep, 1, 25);
+        StepSlider.Value = Math.Clamp(o.ChatMixStep, 1, 50); // mismo rango que settings.json
         StepText.Text = $"{(int)StepSlider.Value}";
         OsdCheck.IsChecked = o.ShowChatMixOsd;
         HotkeysText.Text = string.Join("\n", _host.Hotkeys.Select(h => $"{HotkeyLabel(h.Key),-14} {string.Join(", ", h.Value)}"));
@@ -194,7 +195,7 @@ public partial class MainWindow : Window
         var chat = ChatProcessesBox.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p : p + ".exe")
             .ToList();
-        _host.SaveOptions(new AppOptions(
+        var saved = _host.SaveOptions(new AppOptions(
             DefaultPresetCombo.SelectedItem as string ?? _host.Options.DefaultUsePreset,
             KeepLastCheck.IsChecked == true,
             SwitchDevicesCheck.IsChecked == true,
@@ -202,6 +203,8 @@ public partial class MainWindow : Window
             (int)StepSlider.Value,
             OsdCheck.IsChecked == true));
         LoadOptions();
-        SavedText.Text = $"Guardado a las {DateTime.Now:HH:mm:ss}";
+        SavedText.Text = saved
+            ? $"Guardado a las {DateTime.Now:HH:mm:ss}"
+            : "settings.json tiene errores: se aplicó solo hasta cerrar EqDual (revisa el registro)";
     }
 }

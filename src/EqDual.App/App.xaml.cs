@@ -18,6 +18,8 @@ public partial class App : Application
     private RegisteredWaitHandle? _exitWait;
     private EventWaitHandle? _openSignal;
     private RegisteredWaitHandle? _openWait;
+    private Action? _openWindow;
+    private bool _openRequested;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -28,10 +30,24 @@ public partial class App : Application
         if (!isFirst)
         {
             if (EventWaitHandle.TryOpenExisting(@"Local\EqDual.Open", out var open))
-                using (open) open.Set();
+                using (open)
+                {
+                    // Windows solo deja pasar al frente la ventana de otro proceso si quien tiene el foco lo permite
+                    AllowSetForegroundWindow(-1);
+                    open.Set();
+                }
             Shutdown();
             return;
         }
+
+        // Abrir EqDual.exe con la app ya corriendo (menú Inicio, acceso directo) abre la ventana. Se escucha
+        // desde ya: si llega mientras arranca, se abre al terminar de arrancar
+        _openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\EqDual.Open");
+        _openWait = ThreadPool.RegisterWaitForSingleObject(_openSignal, (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_openWindow is null) _openRequested = true;
+            else _openWindow();
+        }), null, Timeout.Infinite, executeOnlyOnce: false);
 
         // Señal de cierre ordenado (la usa scripts/publish.ps1 al actualizar): así se restauran los volúmenes
         _exitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\EqDual.Exit");
@@ -74,10 +90,8 @@ public partial class App : Application
             tray.Update(host.State);
             RegisterHotkeys(messages, host, settings, () => ShowOsd(host));
 
-            // Abrir EqDual.exe con la app ya corriendo (menú Inicio, acceso directo) abre la ventana
-            _openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\EqDual.Open");
-            _openWait = ThreadPool.RegisterWaitForSingleObject(_openSignal,
-                (_, _) => Dispatcher.BeginInvoke(() => OpenWindow(host, store)), null, Timeout.Infinite, executeOnlyOnce: false);
+            _openWindow = () => OpenWindow(host, store);
+            if (_openRequested) _openWindow();
         }
         catch (Exception ex)
         {
@@ -140,6 +154,9 @@ public partial class App : Application
             EmptyWorkingSet(Process.GetCurrentProcess().Handle);
         }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
 
     [System.Runtime.InteropServices.DllImport("psapi.dll")]
     private static extern bool EmptyWorkingSet(IntPtr process);
