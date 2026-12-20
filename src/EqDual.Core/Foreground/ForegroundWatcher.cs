@@ -75,9 +75,11 @@ public sealed class ForegroundWatcher : IDisposable
         // Respaldo si el proceso no tiene ventana principal con título: la ventana raíz de la que tiene el foco
         // (si es un diálogo, la ventana que lo abrió; nunca el título del propio diálogo)
         var frame = Native.GetAncestor(hwnd, Native.GaRootOwner);
-        // Solo si es del mismo proceso y visible (no la ventana de otro programa ni una oculta de un framework)
+        // Solo si es del mismo proceso y visible: la ventana de otro programa nunca da el nombre, y si la raíz es
+        // una ventana oculta del framework (WinForms, Delphi) se usa la propia ventana con el foco
         Native.GetWindowThreadProcessId(frame, out var framePid);
-        if (framePid != pid || !Native.IsWindowVisible(frame)) frame = IntPtr.Zero;
+        if (framePid != pid) frame = IntPtr.Zero;
+        else if (!Native.IsWindowVisible(frame)) frame = hwnd;
 
         // Las apps de la Microsoft Store se dibujan dentro de una ventana de ApplicationFrameHost.exe:
         // la app real es el proceso de su ventana hija (si no se encuentra, p. ej. minimizada, queda el host)
@@ -111,14 +113,12 @@ public sealed class ForegroundWatcher : IDisposable
         if (VersionNames.GetOrAdd(path, ReadVersionName) is { } name) return name;
         if (WindowNames.TryGetValue(path, out var known) && IsAlive(known.Pid)) return known.Title;
         var title = pid is { } p ? MainWindowTitle(p)?.Trim() : null;
-        if (!string.IsNullOrEmpty(title))
-        {
-            WindowNames[path] = (title, pid!.Value);
-            return title;
-        }
-        // El título de la ventana de respaldo se usa pero no se guarda: puede ser pasajero ("Cargando…")
-        var fallback = window != IntPtr.Zero ? WindowTitle(window)?.Trim() : null;
-        return !string.IsNullOrEmpty(fallback) ? fallback : known.Title ?? Path.GetFileNameWithoutExtension(path);
+        if (string.IsNullOrEmpty(title) && window != IntPtr.Zero) title = WindowTitle(window)?.Trim();
+        if (string.IsNullOrEmpty(title) || pid is null) return known.Title ?? Path.GetFileNameWithoutExtension(path);
+        // Primer título del proceso, guardado mientras viva: el nombre (y la regla en settings.json) cambia como
+        // mucho una vez por cada apertura de la app
+        WindowNames[path] = (title, pid.Value);
+        return title;
     }
 
     /// <summary>
