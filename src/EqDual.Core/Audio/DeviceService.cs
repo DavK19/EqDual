@@ -56,7 +56,7 @@ public sealed class DeviceService : IDisposable
             {
                 var flow = device.DataFlow == DataFlow.Render ? DeviceFlow.Playback : DeviceFlow.Recording;
                 // De qué tipo es y por dónde se conecta: el aviso de audífono nuevo y el descarte de manos libres lo usan
-                result.Add(WithDetails(new AudioDevice(device.ID, device.FriendlyName, flow), device));
+                result.Add(WithContainer(WithDetails(new AudioDevice(device.ID, device.FriendlyName, flow), device), device));
             }
         }
         return result;
@@ -75,7 +75,6 @@ public sealed class DeviceService : IDisposable
             {
                 InterfaceName = Text(PropertyKeys.PKEY_DeviceInterface_FriendlyName) ?? "",
                 Enumerator = Text(EnumeratorName) ?? "",
-                ContainerId = props.Contains(ContainerIdKey) ? props[ContainerIdKey].Value?.ToString() ?? "" : "",
                 FormFactor = Enum.IsDefined(typeof(FormFactor), form) ? (FormFactor)form : FormFactor.Unknown,
             };
         }
@@ -84,6 +83,24 @@ public sealed class DeviceService : IDisposable
             return audio; // sin detalles: no se avisa por esta salida, pero sigue funcionando lo demás
         }
     }
+
+    /// <summary>Aparato físico, aparte: si falla (tipo de valor raro), el resto de los detalles se conserva.</summary>
+    private static AudioDevice WithContainer(AudioDevice audio, MMDevice device)
+    {
+        try
+        {
+            var props = device.Properties;
+            var id = props.Contains(ContainerIdKey) ? props[ContainerIdKey].Value?.ToString() ?? "" : "";
+            // Windows da este id a todo lo que no tiene aparato propio (virtuales): no agrupa nada
+            return id.Equals(NoContainer, StringComparison.OrdinalIgnoreCase) ? audio : audio with { ContainerId = id };
+        }
+        catch (Exception)
+        {
+            return audio; // sin aparato: cada salida avisa por separado
+        }
+    }
+
+    private const string NoContainer = "00000000-0000-0000-ffff-ffffffffffff";
 
     /// <summary>PKEY_Device_ContainerId: el mismo para todas las salidas y micrófonos de un aparato.</summary>
     private static readonly PropertyKey ContainerIdKey = new(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);

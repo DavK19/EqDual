@@ -9,6 +9,7 @@ public class HeadphoneSelectorTests
     [
         new("Truthear Gate", "UGREEN", "TruthearGate.txt"),
         new("Arctis Nova 5", "Arctis Nova 5", "ArctisNova5.txt"),
+        new("WH-1000XM5", "WH-1000XM5", "WH-1000XM5.txt"),
     ];
 
     // Dispositivos: "P:" salida, "R:" micrófono. Nombres reales de este PC.
@@ -23,12 +24,19 @@ public class HeadphoneSelectorTests
         "Truthear Gate", "Auriculares (UGREEN CM720 USB Audio)", null)]
     [InlineData("se ignora el canal Chat y sin mayúsculas", new[] { "P:Arctis Nova 5 Chat", "P:headphones (steelseries arctis nova 5)" }, null,
         "Arctis Nova 5", "headphones (steelseries arctis nova 5)", null)]
+    [InlineData("Bluetooth: salida estéreo antes que manos libres, y sin el micrófono de manos libres",
+        new[] { "H:Auriculares con micrófono (WH-1000XM5 Hands-Free)", "P:Auriculares (WH-1000XM5)", "M:Micrófono (WH-1000XM5 Hands-Free)" }, null,
+        "WH-1000XM5", "Auriculares (WH-1000XM5)", null)]
     [InlineData("un micrófono solo no cuenta como audífono", new[] { "R:Micrófono (UGREEN CM720 USB Audio)", "P:2 - XG27AQDMGR" }, null,
         null, null, null)]
     public void Select(string caso, string[] devices, string? preferred, string? expectedProfile, string? expectedOutput, string? expectedMic)
     {
+        // "H:" y "M:" son la salida y el micrófono de manos libres de un Bluetooth (BTHHFENUM)
         var list = devices.Select((d, i) => new AudioDevice(
-            $"id{i}", d[2..], d.StartsWith("P:") ? DeviceFlow.Playback : DeviceFlow.Recording)).ToList();
+            $"id{i}", d[2..], d[0] is 'P' or 'H' ? DeviceFlow.Playback : DeviceFlow.Recording)
+        {
+            Enumerator = d[0] is 'H' or 'M' ? "BTHHFENUM" : "",
+        }).ToList();
 
         var match = HeadphoneSelector.Select(list, Profiles, ["Chat"], preferred);
 

@@ -631,7 +631,7 @@ public sealed class AppHost : IDisposable
             {
                 var device = output.Device;
                 Log.Info($"Salida nueva sin configurar: {device.Name} ({device.Enumerator}, {device.FormFactor})");
-                HeadphoneNoticeRaised?.Invoke(new HeadphoneNotice(device));
+                HeadphoneNoticeRaised?.Invoke(new HeadphoneNotice(device, output.OutputIds));
             }
         }
     }
@@ -715,16 +715,16 @@ public sealed class AppHost : IDisposable
                     && device.Name.Contains(h.DevicePattern, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>«No es un audífono»: esa salida no vuelve a avisar.</summary>
-    public void DismissOutput(AudioDevice device)
+    /// <summary>«No es un audífono»: las salidas de ese aparato no vuelven a avisar.</summary>
+    public void DismissOutput(HeadphoneNotice notice)
     {
         lock (_gate)
         {
-            if (_settings.DismissedOutputs.Contains(device.Id, StringComparer.OrdinalIgnoreCase)) return;
-            var list = _settings.DismissedOutputs.Append(device.Id).ToList();
+            var list = _settings.DismissedOutputs.Concat(notice.OutputIds).Append(notice.Device.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             _settings.DismissedOutputs = list;
             _store.TryUpdate(s => s.DismissedOutputs = list);
-            Log.Info($"No es un audífono: {device.Name}");
+            Log.Info($"No es un audífono: {notice.Device.Name}");
         }
     }
 

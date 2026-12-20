@@ -69,7 +69,7 @@ public sealed partial class HeadphoneToast : ToastWindow
 
     private void Dismiss_Click(object sender, RoutedEventArgs e)
     {
-        if (_notice is not null) _host.DismissOutput(_notice.Device);
+        if (_notice is not null) _host.DismissOutput(_notice);
         Dismiss();
     }
 

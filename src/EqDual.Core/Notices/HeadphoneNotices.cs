@@ -7,7 +7,8 @@ namespace EqDual.Core.Notices;
 public sealed record NewOutput(AudioDevice Device, IReadOnlyList<string> OutputIds);
 
 /// <summary>Aviso de audífono nuevo: una salida que EqDual no conoce acaba de conectarse.</summary>
-public sealed record HeadphoneNotice(AudioDevice Device)
+/// <param name="OutputIds">Todas las salidas nuevas de ese aparato («No es un audífono» las silencia a todas).</param>
+public sealed record HeadphoneNotice(AudioDevice Device, IReadOnlyList<string> OutputIds)
 {
     public bool IsBluetooth => Device.Enumerator.StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
 }
