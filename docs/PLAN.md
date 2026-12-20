@@ -158,26 +158,41 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
       → dibujo por software (`RenderMode.SoftwareOnly`). El GC no corría nunca en reposo → una
       recolección puntual 10 s después de arrancar y al cerrar la ventana.
 
-### Fase 5 — Ampliación · `v0.5.0`+
-Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19). Primero se diseña en un
-canvas (Mezclador, Editor de EQ, Audífonos, Primer arranque, Indicador, Aviso de preset, Aviso de audífono nuevo) y a partir de él se planean los desarrollos.
-- [ ] **Rediseño de la ventana y del indicador** según el canvas, con animaciones (entradas suaves, curvas que se dibujan; respetando «reducir movimiento» de Windows).
-- [ ] **Volumen por app en la misma pantalla donde se eligen los presets** (canales Juego / Chat / Media),
-      combinado con el ChatMix: el slider fija el nivel propio de la app y el ChatMix atenúa encima.
-- [ ] **Aviso de preset al abrir una app** (juego configurado o app nueva): miniventana en una esquina inferior
-      (derecha o izquierda) con el preset aplicado, para cambiarlo solo esta vez o guardarlo como regla.
-      Temporal (se cierra sola), desactivable por app o del todo, sin quitarle el foco al juego.
-- [ ] **Aviso de audífono nuevo** (USB o Bluetooth): al detectar una salida desconocida de tipo audífono/headset
-      (no monitores ni parlantes), ofrecer «Configurar», que abre Audífonos con ese dispositivo elegido.
-      En Bluetooth se usa la salida estéreo y se ignora la de manos libres.
-- [ ] **Editor de EQ**: bandas con la curva en vivo y presets de uso propios.
-- [ ] **EQ por audífono editable, con sus propios presets** (variantes de corrección; buscar en AutoEq).
-- [ ] **Primer arranque guiado y audífonos configurables desde la app**, para que sirva en cualquier PC
-      (detectar Equalizer APO, preparar la carpeta y permisos con un aviso de administrador, agregar audífonos).
-- [ ] **Release descargable para terceros** (un amigo del usuario, con otro teclado y audífonos): el repo es
-      privado, así que hay que decidir si se hace público o se comparte el zip por otro medio.
-- [ ] **EQ distinta por app al mismo tiempo** con dispositivos virtuales (opción C; evaluar latencia real antes).
-- [ ] **Buscar e importar presets de uso** ya armados desde fuentes externas.
+### Fase 5 — Ampliación
+Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19). Diseño acordado en un canvas
+(Mezclador, Editor de EQ, Audífonos, Primer arranque, Indicador, Aviso de preset, Aviso de audífono nuevo,
+Icono, Opciones). Decisiones: barra lateral, tema oscuro, **color de resalte elegible por el usuario** (verde por
+defecto), **icono «Ecualizador»** (tres bandas unidas por la curva, en el color de resalte, también en la bandeja),
+animaciones suaves que respetan «reducir movimiento».
+
+Entregas propuestas (cada una cierra con su versión):
+
+#### 5.1 — Nueva interfaz · `v0.5.0`
+- [ ] Ventana nueva con barra lateral, tema oscuro/claro, color de resalte y animaciones.
+- [ ] Icono nuevo (`.ico` del ejecutable y bandeja, refinado a 16 px) en el color de resalte.
+- [ ] **Mezclador**: canales Juego / Chat / Media con volumen por app y su preset, y el ChatMix arriba
+      (el slider fija el nivel propio de la app y el ChatMix atenúa encima).
+- [ ] Indicador del ChatMix rediseñado y pantalla de Opciones (apariencia y avisos).
+
+#### 5.2 — Avisos · `v0.6.0`
+- [ ] **Aviso de preset al abrir una app** (juego configurado o nuevo), con el icono del `.exe`: cambiar solo esta
+      vez o guardar como regla; temporal, desactivable por app o del todo, en la esquina elegida, sin quitar el foco.
+- [ ] **Aviso de audífono nuevo** (USB o Bluetooth): solo salidas de tipo audífono/headset; en Bluetooth la salida
+      estéreo (no la de manos libres); «Configurar» abre Audífonos con ese dispositivo elegido.
+
+#### 5.3 — Editor de EQ y audífonos · `v0.7.0`
+- [ ] **Editor de EQ**: bandas con la curva en vivo, preamp automático, comparar con Plano y presets de uso propios.
+- [ ] **EQ por audífono editable con variantes** (Neutra, Más graves…) y búsqueda de su corrección en AutoEq.
+
+#### 5.4 — Para cualquier PC · `v0.8.0`
+- [ ] **Primer arranque guiado**: detectar Equalizer APO, preparar carpeta y permisos (un aviso de administrador),
+      elegir y nombrar audífonos. Audífonos configurables desde la app (nada fijo en el código).
+- [ ] **Release para terceros** (un amigo del usuario, con otro teclado y audífonos): decidir si el repo se hace
+      público o el zip se comparte por otro medio.
+
+#### 5.5 — EQ simultánea · `v0.9.0`
+- [ ] **EQ distinta por canal al mismo tiempo** con dispositivos virtuales (opción C; medir latencia antes).
+- [ ] **Buscar e importar presets de uso** desde fuentes externas.
 
 ### v1.0 — Uso diario estable
 - [ ] Una semana de uso real sin incidencias → `v1.0.0`.
