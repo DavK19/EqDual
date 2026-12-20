@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -50,8 +51,8 @@ internal static class AppIcon
         return g;
     }
 
-    /// <summary>Imagen del icono a un tamaño en píxeles (para la bandeja o el .ico).</summary>
-    public static BitmapSource Render(Color accent, bool connected, int size)
+    /// <summary>PNG del icono a un tamaño en píxeles.</summary>
+    public static byte[] RenderPng(Color accent, bool connected, int size)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
@@ -61,8 +62,36 @@ internal static class AppIcon
         }
         var bmp = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(visual);
-        bmp.Freeze();
-        return bmp;
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var stream = new MemoryStream();
+        png.Save(stream);
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// Archivo .ico con una imagen PNG por tamaño (formato admitido desde Windows Vista). Se usa para la bandeja
+    /// (que solo acepta iconos) y para generar el icono del ejecutable.
+    /// </summary>
+    public static byte[] RenderIco(Color accent, bool connected, params int[] sizes)
+    {
+        var images = sizes.Select(s => RenderPng(accent, connected, s)).ToArray();
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write((short)0); w.Write((short)1); w.Write((short)images.Length);
+        var offset = 6 + 16 * images.Length;
+        for (var i = 0; i < images.Length; i++)
+        {
+            var s = sizes[i];
+            w.Write((byte)(s >= 256 ? 0 : s)); w.Write((byte)(s >= 256 ? 0 : s));
+            w.Write((byte)0); w.Write((byte)0);
+            w.Write((short)1); w.Write((short)32);
+            w.Write(images[i].Length); w.Write(offset);
+            offset += images[i].Length;
+        }
+        foreach (var img in images) w.Write(img);
+        w.Flush();
+        return ms.ToArray();
     }
 
     public static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);

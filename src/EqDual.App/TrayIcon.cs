@@ -104,10 +104,10 @@ internal sealed class TrayIcon : IDisposable
         _accent = AppIcon.Parse(host.Appearance.AccentColor);
         _icon = new TaskbarIcon
         {
-            IconSource = AppIcon.Render(_accent, connected: false, IconSize()),
             ContextMenu = menu,
             ToolTipText = "EqDual",
         };
+        SetIcon(connected: false);
         _icon.ForceCreate(enablesEfficiencyMode: false);
         _icon.TrayLeftMouseDoubleClick += (_, _) => openWindow();
 
@@ -192,7 +192,10 @@ internal sealed class TrayIcon : IDisposable
     {
         if (_iconConnected == connected) return; // regenerar el icono en cada cambio de preset no hace falta
         _iconConnected = connected;
-        _icon.IconSource = AppIcon.Render(_accent, connected, IconSize());
+        var old = _icon.Icon;
+        using (var ico = new System.IO.MemoryStream(AppIcon.RenderIco(_accent, connected, IconSize())))
+            _icon.UpdateIcon(new System.Drawing.Icon(ico));
+        old?.Dispose();
     }
 
     /// <summary>Tamaño de los iconos de la bandeja según el escalado de pantalla (16 px al 100 %).</summary>
