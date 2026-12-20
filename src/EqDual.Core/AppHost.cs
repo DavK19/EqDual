@@ -15,6 +15,18 @@ namespace EqDual.Core;
 /// <param name="IsManual">Si el preset está fijado a mano.</param>
 /// <param name="LastApp">Última app relevante en primer plano (no ignorada), para asignarle una regla.</param>
 /// <param name="ChatMix">Valor del ChatMix (-100 todo chat … +100 todo juego).</param>
+/// <summary>Regla de preset por app, para mostrarla.</summary>
+public sealed record AppRule(string Exe, string DisplayName, string Preset);
+
+/// <summary>Opciones editables desde la ventana principal.</summary>
+public sealed record AppOptions(
+    string DefaultUsePreset,
+    bool KeepLastWhenNoRule,
+    bool SwitchDefaultDevices,
+    IReadOnlyList<string> ChatProcesses,
+    int ChatMixStep,
+    bool ShowChatMixOsd);
+
 public sealed record AppState(HeadphoneMatch? Headphone, string UsePreset, ForegroundApp? App, bool IsManual, ForegroundApp? LastApp, int ChatMix);
 
 /// <summary>
@@ -40,6 +52,7 @@ public sealed class AppHost : IDisposable
     private ForegroundApp? _presetApp;
     private string? _manualPreset;
     private ForegroundApp? _lastApp;
+    private readonly List<ForegroundApp> _recentApps = []; // más reciente primero
     private FileSystemWatcher? _presetWatcher;
     private Timer? _presetDebounce;
 
@@ -71,6 +84,70 @@ public sealed class AppHost : IDisposable
 
     /// <summary>Carpeta de los presets de uso.</summary>
     public string UsePresetsDirectory => _presets.Directory;
+
+    /// <summary>Reglas guardadas, ordenadas por nombre visible.</summary>
+    public IReadOnlyList<AppRule> Rules
+    {
+        get
+        {
+            lock (_gate)
+                return _settings.AppRules
+                    .Select(r => new AppRule(r.Key, _settings.AppNames.GetValueOrDefault(r.Key) ?? r.Key, r.Value))
+                    .OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList();
+        }
+    }
+
+    /// <summary>Últimas apps usadas en primer plano (sin las ignoradas), la más reciente primero.</summary>
+    public IReadOnlyList<ForegroundApp> RecentApps
+    {
+        get { lock (_gate) return _recentApps.ToList(); }
+    }
+
+    /// <summary>Atajos configurados (solo lectura: se editan en settings.json).</summary>
+    public IReadOnlyDictionary<string, List<string>> Hotkeys => _settings.Hotkeys;
+
+    public AppOptions Options
+    {
+        get
+        {
+            lock (_gate)
+                return new AppOptions(_settings.DefaultUsePreset, _settings.KeepLastWhenNoRule, _settings.SwitchDefaultDevices,
+                    _settings.ChatProcesses.ToList(), _settings.ChatMixStep, _settings.ShowChatMixOsd);
+        }
+    }
+
+    /// <summary>Guarda las opciones y las aplica al momento.</summary>
+    public void SaveOptions(AppOptions o)
+    {
+        var chat = o.ChatProcesses.Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var step = Math.Clamp(o.ChatMixStep, 1, 50);
+        var defaultPreset = _presets.Exists(o.DefaultUsePreset) ? o.DefaultUsePreset : PresetLibrary.Flat;
+        lock (_gate)
+        {
+            _store.TryUpdate(s =>
+            {
+                s.DefaultUsePreset = defaultPreset;
+                s.KeepLastWhenNoRule = o.KeepLastWhenNoRule;
+                s.SwitchDefaultDevices = o.SwitchDefaultDevices;
+                s.ChatProcesses = chat;
+                s.ChatMixStep = step;
+                s.ShowChatMixOsd = o.ShowChatMixOsd;
+            });
+            // Aunque no se pudiera escribir el archivo, valen durante esta sesión
+            var chatChanged = !chat.SequenceEqual(_settings.ChatProcesses, StringComparer.OrdinalIgnoreCase);
+            _settings.DefaultUsePreset = defaultPreset;
+            _settings.KeepLastWhenNoRule = o.KeepLastWhenNoRule;
+            _settings.SwitchDefaultDevices = o.SwitchDefaultDevices;
+            _settings.ChatProcesses = chat;
+            _settings.ChatMixStep = step;
+            _settings.ShowChatMixOsd = o.ShowChatMixOsd;
+            if (chatChanged) _chatMix.SetChatProcesses(chat);
+            if (_manualPreset is null) ApplyPreset(ResolveFor(_lastApp?.Exe), _lastApp);
+            Log.Info("Opciones guardadas");
+        }
+        RaiseStateChanged();
+    }
 
     /// <summary>Preset asignado a un ejecutable, o <c>null</c> si no tiene regla.</summary>
     public string? RuleFor(string exe)
@@ -177,7 +254,13 @@ public sealed class AppHost : IDisposable
         {
             // Escritorio, barra de tareas, la propia app...: no cambian nada
             if (exe is not null && _settings.IgnoredProcesses.Contains(exe, StringComparer.OrdinalIgnoreCase)) return;
-            if (app is not null) _lastApp = app;
+            if (app is not null)
+            {
+                _lastApp = app;
+                _recentApps.RemoveAll(a => a.Exe.Equals(app.Exe, StringComparison.OrdinalIgnoreCase));
+                _recentApps.Insert(0, app);
+                if (_recentApps.Count > 15) _recentApps.RemoveAt(_recentApps.Count - 1);
+            }
             if (_manualPreset is not null) return;
             if (!ApplyPreset(ResolveFor(exe), app)) return;
         }

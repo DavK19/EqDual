@@ -16,6 +16,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>EqDual</AssemblyName>
     <RootNamespace>EqDual.App</RootNamespace>
+    <!-- ThemeMode (tema Fluent de Windows 11) sigue marcado como experimental en WPF -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
 </Project>

@@ -50,6 +50,9 @@ public sealed class AppSettings
     /// <summary>Valor del ChatMix (-100 = todo chat, 0 = equilibrado, +100 = todo juego); se recuerda entre reinicios.</summary>
     public int ChatMixValue { get; set; }
 
+    /// <summary>Mostrar un indicador en pantalla al cambiar el ChatMix con atajos, la perilla o la rueda sobre el icono.</summary>
+    public bool ShowChatMixOsd { get; set; } = true;
+
     /// <summary>Cuánto se mueve el ChatMix con cada paso de la rueda, la perilla o un atajo.</summary>
     public int ChatMixStep { get; set; } = 10;
 

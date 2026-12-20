@@ -28,8 +28,12 @@ internal sealed class TrayIcon : IDisposable
     private bool _updatingSlider;
     private int _wheelRemainder;
 
-    public TrayIcon(AppHost host, MessageWindow messages, Action openSettings, Action openLog, Action openPresets, Action exit)
+    private readonly Action _showOsd;
+
+    public TrayIcon(AppHost host, MessageWindow messages, Action openWindow, Action showOsd,
+        Action openSettings, Action openLog, Action openPresets, Action exit)
     {
+        _showOsd = showOsd;
         _host = host;
         _messages = messages;
         _estadoAudifono = new MenuItem { IsEnabled = false };
@@ -65,6 +69,10 @@ internal sealed class TrayIcon : IDisposable
         centrar.StaysOpenOnClick = true;
 
         var menu = new ContextMenu();
+        var abrir = Item("Abrir EqDual", openWindow);
+        abrir.FontWeight = FontWeights.SemiBold;
+        menu.Items.Add(abrir);
+        menu.Items.Add(new Separator());
         menu.Items.Add(_estadoAudifono);
         menu.Items.Add(_estadoPreset);
         menu.Items.Add(new Separator());
@@ -110,6 +118,7 @@ internal sealed class TrayIcon : IDisposable
             ToolTipText = "EqDual",
         };
         _icon.ForceCreate(enablesEfficiencyMode: false);
+        _icon.TrayLeftMouseDoubleClick += (_, _) => openWindow();
 
         // Rueda sobre el icono: Raw Input solo mientras el puntero está encima (fuera de ahí, cero eventos)
         _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
@@ -131,17 +140,20 @@ internal sealed class TrayIcon : IDisposable
 
     private void OnWheelOverIcon(int delta)
     {
-        if (IsCursorOverIcon()) AddWheel(delta);
+        // Sobre el icono no se ve ningún slider: el indicador en pantalla muestra el valor
+        if (IsCursorOverIcon() && AddWheel(delta)) _showOsd();
     }
 
-    private void AddWheel(int delta)
+    /// <summary>Acumula la rueda y mueve el ChatMix por pasos completos. Devuelve si se movió.</summary>
+    private bool AddWheel(int delta)
     {
         // Ruedas de alta resolución y touchpads mandan fracciones de 120: se acumulan hasta completar un paso
         _wheelRemainder += delta;
         var steps = _wheelRemainder / 120;
-        if (steps == 0) return;
+        if (steps == 0) return false;
         _wheelRemainder -= steps * 120;
         _host.NudgeChatMix(steps);
+        return true;
     }
 
     private bool IsCursorOverIcon()
@@ -153,7 +165,7 @@ internal sealed class TrayIcon : IDisposable
     }
 
     /// <summary>"Juego +30 (chat al 70 %)" / "equilibrado" / "Chat +30 (juego al 70 %)".</summary>
-    private static string ChatMixText(int v) => v switch
+    internal static string ChatMixText(int v) => v switch
     {
         0 => "equilibrado",
         > 0 => $"Juego +{v} (chat al {100 - v} %)",

@@ -83,6 +83,9 @@ public sealed class ForegroundWatcher : IDisposable
         return new ForegroundApp(Path.GetFileName(path), DisplayNames.GetOrAdd(path, ReadDisplayName));
     }
 
+    /// <summary>Nombre visible de un ejecutable (descripción del archivo, producto o nombre del .exe).</summary>
+    public static string DisplayNameFor(string path) => DisplayNames.GetOrAdd(path, ReadDisplayName);
+
     private static bool IsStoreHost(string exe) => exe.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Proceso de la primera ventana hija que no pertenece al host (la de la app de la Store).</summary>

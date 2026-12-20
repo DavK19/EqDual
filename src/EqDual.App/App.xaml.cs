@@ -12,17 +12,23 @@ public partial class App : Application
     private AppHost? _host;
     private TrayIcon? _tray;
     private MessageWindow? _messages;
+    private MainWindow? _window;
+    private ChatMixOsd? _osd;
     private EventWaitHandle? _exitSignal;
     private RegisteredWaitHandle? _exitWait;
+    private EventWaitHandle? _openSignal;
+    private RegisteredWaitHandle? _openWait;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        // Una sola instancia: si ya hay una corriendo, esta se cierra sin hacer nada
+        // Una sola instancia: si ya hay una corriendo, se le pide que abra su ventana y esta se cierra
         _singleInstance = new Mutex(true, @"Local\EqDual", out var isFirst);
         if (!isFirst)
         {
+            if (EventWaitHandle.TryOpenExisting(@"Local\EqDual.Open", out var open))
+                using (open) open.Set();
             Shutdown();
             return;
         }
@@ -51,16 +57,27 @@ public partial class App : Application
             var messages = new MessageWindow();
             _messages = messages;
             var tray = new TrayIcon(host, messages,
+                openWindow: () => OpenWindow(host, store),
+                showOsd: () => ShowOsd(host),
                 openSettings: () => OpenInShell(store.FilePath),
                 openLog: () => OpenInShell(Log.FilePath),
                 openPresets: () => OpenInShell(host.UsePresetsDirectory),
                 exit: Shutdown);
             _tray = tray;
 
-            host.StateChanged += state => Dispatcher.BeginInvoke(() => tray.Update(state));
+            host.StateChanged += state => Dispatcher.BeginInvoke(() =>
+            {
+                tray.Update(state);
+                _window?.UpdateState(state);
+            });
             host.Start();
             tray.Update(host.State);
-            RegisterHotkeys(messages, host, settings);
+            RegisterHotkeys(messages, host, settings, () => ShowOsd(host));
+
+            // Abrir EqDual.exe con la app ya corriendo (menú Inicio, acceso directo) abre la ventana
+            _openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\EqDual.Open");
+            _openWait = ThreadPool.RegisterWaitForSingleObject(_openSignal,
+                (_, _) => Dispatcher.BeginInvoke(() => OpenWindow(host, store)), null, Timeout.Infinite, executeOnlyOnce: false);
         }
         catch (Exception ex)
         {
@@ -75,22 +92,72 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _host?.Dispose();
+        _window?.Close();
+        _osd?.Close();
         _tray?.Dispose();
         _messages?.Dispose();
         _exitWait?.Unregister(null);
+        _openWait?.Unregister(null);
+        _openSignal?.Dispose();
         _exitSignal?.Dispose();
         _singleInstance?.Dispose();
-        Log.Info("EqDual cerrado");
+        if (_host is not null) Log.Info("EqDual cerrado"); // la segunda instancia (que solo avisa) no escribe nada
         base.OnExit(e);
     }
 
-    private static void RegisterHotkeys(MessageWindow messages, AppHost host, AppSettings settings)
+    /// <summary>Abre la ventana principal (o la trae al frente). Al cerrarla se descarta.</summary>
+    private void OpenWindow(AppHost host, SettingsStore store)
+    {
+        if (_window is null)
+        {
+            _window = new MainWindow(host,
+                openSettings: () => OpenInShell(store.FilePath),
+                openLog: () => OpenInShell(Log.FilePath),
+                openPresets: () => OpenInShell(host.UsePresetsDirectory));
+            _window.Closed += (_, _) =>
+            {
+                _window = null;
+                ReleaseMemory();
+            };
+            _window.Show();
+        }
+        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
+        _window.Activate();
+    }
+
+    /// <summary>
+    /// Tras cerrar la ventana: se recoge la memoria de la interfaz y se devuelven a Windows las páginas que ya
+    /// no se usan. Es puntual (solo al cerrar la ventana), así que el coste no importa.
+    /// </summary>
+    private static void ReleaseMemory()
+    {
+        Current.Dispatcher.BeginInvoke(() =>
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            EmptyWorkingSet(Process.GetCurrentProcess().Handle);
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    [System.Runtime.InteropServices.DllImport("psapi.dll")]
+    private static extern bool EmptyWorkingSet(IntPtr process);
+
+    private void ShowOsd(AppHost host)
+    {
+        if (!host.Options.ShowChatMixOsd) return;
+        _osd ??= new ChatMixOsd();
+        _osd.ShowValue(host.State.ChatMix);
+    }
+
+    private static void RegisterHotkeys(MessageWindow messages, AppHost host, AppSettings settings, Action showOsd)
     {
         var actions = new Dictionary<string, Action>(StringComparer.OrdinalIgnoreCase)
         {
-            ["ChatMixGame"] = () => host.NudgeChatMix(1),
-            ["ChatMixChat"] = () => host.NudgeChatMix(-1),
-            ["ChatMixCenter"] = () => host.SetChatMix(0),
+            ["ChatMixGame"] = () => { host.NudgeChatMix(1); showOsd(); },
+            ["ChatMixChat"] = () => { host.NudgeChatMix(-1); showOsd(); },
+            ["ChatMixCenter"] = () => { host.SetChatMix(0); showOsd(); },
         };
         foreach (var (action, combos) in settings.Hotkeys)
         {

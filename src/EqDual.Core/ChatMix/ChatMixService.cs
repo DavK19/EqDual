@@ -30,7 +30,7 @@ public sealed class ChatMixService : IDisposable
         public bool Restored { get; set; }
     }
 
-    private readonly HashSet<string> _chatProcesses;
+    private HashSet<string> _chatProcesses; // se reemplaza solo en el hilo de trabajo
     private readonly string _statePath;
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _worker;
@@ -77,6 +77,17 @@ public sealed class ChatMixService : IDisposable
                 ApplyAll();
             });
         return clamped;
+    }
+
+    /// <summary>Cambia qué procesos son el lado "chat" y vuelve a aplicar.</summary>
+    public void SetChatProcesses(IEnumerable<string> chatProcesses)
+    {
+        var set = new HashSet<string>(chatProcesses, StringComparer.OrdinalIgnoreCase);
+        Post(() =>
+        {
+            _chatProcesses = set;
+            ApplyAll();
+        });
     }
 
     /// <summary>
