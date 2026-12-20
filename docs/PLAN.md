@@ -146,11 +146,14 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [ ] Publicación: ejecutable único, dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
 - [ ] Medir RAM y CPU en reposo y documentar resultados.
 
-### Fase 5 — Mezclador y editor de EQ · `v0.5.0`
-Pedido del usuario (2026-12-19), al estilo de SteelSeries Sonar:
+### Fase 5 — Ampliación: mezclador, editor de EQ y EQ simultánea · `v0.5.0`
+Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19):
+- [ ] **Rediseño de la ventana**: la de la Fase 4 cubre lo mínimo; el usuario tiene varios cambios en mente.
 - [ ] **Volumen por app en la misma pestaña donde se eligen los presets** (un slider por app que esté sonando),
       combinado con el ChatMix: el slider fija el nivel propio de la app y el ChatMix atenúa encima.
 - [ ] **Editor de EQ**: pantalla para ajustar las bandas con la curva en vivo y guardar presets propios.
+- [ ] **EQ distinta por app al mismo tiempo** con dispositivos virtuales (opción C; evaluar latencia real antes).
+- [ ] **Buscar e importar presets de uso** ya armados desde fuentes externas (ver "Ideas").
 
 ### v1.0 — Uso diario estable
 - [ ] Una semana de uso real sin incidencias → `v1.0.0`.
