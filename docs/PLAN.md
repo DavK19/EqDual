@@ -234,6 +234,9 @@ Adelantada por decisión del usuario (2026-12-20): con la 5.4 cerrada, la 1.0 es
 amigo. La 5.5 (EQ simultánea) pasa a «después de v1».
 - [x] Release `v1.0.0` con el exe autocontenido y el repo público.
 - [ ] Validación: una semana de uso real (propio y del amigo) sin incidencias; lo que aparezca va en `v1.0.x`.
+  - `v1.0.1`: el aviso de juego nuevo esperaba solo ~15 s a que el juego pasara a pantalla completa; los que se
+    abren desde un launcher (Zenless Zone Zero desde HoYoPlay) tardan más. Ahora espera ~90 s. Riesgo aceptado: una
+    app sin regla que entre a pantalla completa en ese tiempo (un video, una presentación) puede recibir el aviso.
 
 ### Después de v1 — EQ simultánea (antes 5.5)
 - [ ] **EQ distinta por canal al mismo tiempo** con dispositivos virtuales (opción C; medir latencia antes).
