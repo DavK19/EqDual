@@ -158,14 +158,20 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
       → dibujo por software (`RenderMode.SoftwareOnly`). El GC no corría nunca en reposo → una
       recolección puntual 10 s después de arrancar y al cerrar la ventana.
 
-### Fase 5 — Ampliación: mezclador, editor de EQ y EQ simultánea · `v0.5.0`
-Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19):
-- [ ] **Rediseño de la ventana**: la de la Fase 4 cubre lo mínimo; el usuario tiene varios cambios en mente.
-- [ ] **Volumen por app en la misma pestaña donde se eligen los presets** (un slider por app que esté sonando),
+### Fase 5 — Ampliación · `v0.5.0`+
+Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19). Primero se diseña en un
+canvas (Mezclador, Editor de EQ, Audífonos, Primer arranque, Indicador) y a partir de él se planean los desarrollos.
+- [ ] **Rediseño de la ventana y del indicador** según el canvas.
+- [ ] **Volumen por app en la misma pantalla donde se eligen los presets** (canales Juego / Chat / Media),
       combinado con el ChatMix: el slider fija el nivel propio de la app y el ChatMix atenúa encima.
-- [ ] **Editor de EQ**: pantalla para ajustar las bandas con la curva en vivo y guardar presets propios.
+- [ ] **Editor de EQ**: bandas con la curva en vivo y presets de uso propios.
+- [ ] **EQ por audífono editable, con sus propios presets** (variantes de corrección; buscar en AutoEq).
+- [ ] **Primer arranque guiado y audífonos configurables desde la app**, para que sirva en cualquier PC
+      (detectar Equalizer APO, preparar la carpeta y permisos con un aviso de administrador, agregar audífonos).
+- [ ] **Release descargable para terceros** (un amigo del usuario, con otro teclado y audífonos): el repo es
+      privado, así que hay que decidir si se hace público o se comparte el zip por otro medio.
 - [ ] **EQ distinta por app al mismo tiempo** con dispositivos virtuales (opción C; evaluar latencia real antes).
-- [ ] **Buscar e importar presets de uso** ya armados desde fuentes externas (ver "Ideas").
+- [ ] **Buscar e importar presets de uso** ya armados desde fuentes externas.
 
 ### v1.0 — Uso diario estable
 - [ ] Una semana de uso real sin incidencias → `v1.0.0`.
@@ -181,7 +187,7 @@ Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-1
   (pedido del usuario, 2026-12-19). Falta investigar qué fuentes hay con formato APO y licencia usable
   (comunidades de Equalizer APO/Peace, repos de GitHub, squig.link...), y cómo combinarlas con varios
   presets activos a la vez.
-- Soporte para más audífonos / segundo PC (exportar e importar configuración).
+- Exportar e importar la configuración.
 
 ## Fuentes de presets
 
