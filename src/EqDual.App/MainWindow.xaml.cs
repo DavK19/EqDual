@@ -488,7 +488,30 @@ public partial class MainWindow : Window
 
     private void ChatMixSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
+        UpdateChatMixFill();
         if (!_updating) _host.SetChatMix((int)e.NewValue);
+    }
+
+    private void ChatMixTrack_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateChatMixFill();
+
+    private static readonly Brush ChatColor = new SolidColorBrush(Color.FromRgb(0x5B, 0x9B, 0xFF));
+    private static readonly Brush GameColor = new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x4A));
+
+    /// <summary>Relleno desde el centro hasta el botón: azul hacia el chat, naranja hacia el juego.</summary>
+    private void UpdateChatMixFill()
+    {
+        if (ChatMixTrack is null || ChatMixFill is null) return;
+        const double thumb = 8; // medio botón: el recorrido del slider deja ese margen en cada extremo
+        var width = ChatMixTrack.ActualWidth;
+        if (width <= thumb * 2) return;
+        var value = ChatMixSlider.Value;
+        var center = width / 2;
+        var x = thumb + (width - thumb * 2) * (value + 100) / 200;
+        ChatMixFill.Margin = new Thickness(Math.Min(center, x), 0, 0, 0);
+        ChatMixFill.Width = Math.Abs(x - center);
+        ChatMixFill.Background = value < 0 ? ChatColor : GameColor;
+        if (value == 0) ChatMixSlider.SetResourceReference(ForegroundProperty, "EqTextBrush");
+        else ChatMixSlider.Foreground = value < 0 ? ChatColor : GameColor;
     }
 
     private void Center_Click(object sender, RoutedEventArgs e) => _host.SetChatMix(0);

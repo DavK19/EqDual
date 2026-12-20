@@ -62,10 +62,10 @@
                         <Grid Height="24" Background="Transparent">
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource EqTrackPart}" Background="{TemplateBinding Foreground}" />
+                                    <RepeatButton x:Name="FillPart" Command="Slider.DecreaseLarge" Style="{StaticResource EqTrackPart}" Background="{TemplateBinding Foreground}" />
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource EqTrackPart}" Background="{DynamicResource EqTrackBrush}" />
+                                    <RepeatButton x:Name="RestPart" Command="Slider.IncreaseLarge" Style="{StaticResource EqTrackPart}" Background="{DynamicResource EqTrackBrush}" />
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
                                     <Thumb Foreground="{TemplateBinding Foreground}">
@@ -88,6 +88,11 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                            <!-- Balance (ChatMix): la pista y el relleno los dibuja la barra de detrás -->
+                            <Trigger Property="Tag" Value="Balance">
+                                <Setter TargetName="FillPart" Property="Background" Value="Transparent" />
+                                <Setter TargetName="RestPart" Property="Background" Value="Transparent" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -309,9 +314,16 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="ChatMix" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="Chat" Foreground="#5B9BFF" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Slider x:Name="ChatMixSlider" Grid.Column="2" Minimum="-100" Maximum="100" Margin="16,0"
-                                TickFrequency="10" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                                VerticalAlignment="Center" ValueChanged="ChatMixSlider_ValueChanged" AutomationProperties.Name="ChatMix" />
+                        <!-- Barra de balance: marca central y relleno desde el centro hacia el lado elegido -->
+                        <Grid x:Name="ChatMixTrack" Grid.Column="2" Margin="16,0" VerticalAlignment="Center" SizeChanged="ChatMixTrack_SizeChanged">
+                            <Border Height="4" CornerRadius="2" Margin="8,0" Background="{DynamicResource EqTrackBrush}" VerticalAlignment="Center" />
+                            <Border x:Name="ChatMixFill" Height="4" HorizontalAlignment="Left" VerticalAlignment="Center" Width="0" />
+                            <Border Width="2" Height="16" CornerRadius="1" Background="{DynamicResource EqTextDimBrush}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Slider x:Name="ChatMixSlider" Tag="Balance" Minimum="-100" Maximum="100"
+                                    TickFrequency="10" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center" ValueChanged="ChatMixSlider_ValueChanged" AutomationProperties.Name="ChatMix" />
+                        </Grid>
                         <TextBlock Grid.Column="3" Text="Juego" Foreground="#F2994A" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock x:Name="ChatMixText" Grid.Column="4" Style="{StaticResource Small}" FontSize="13"
                                    TextAlignment="Right" VerticalAlignment="Center" />
