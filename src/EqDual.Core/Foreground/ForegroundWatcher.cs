@@ -81,7 +81,7 @@ public sealed class ForegroundWatcher : IDisposable
         {
             path = appPath;
         }
-        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, window: hwnd));
+        return new ForegroundApp(Path.GetFileName(path), DisplayNameFor(path, pid));
     }
 
     /// <summary>
@@ -90,19 +90,16 @@ public sealed class ForegroundWatcher : IDisposable
     /// ("Counter-Strike 2"), si se conoce, y como último recurso el nombre del .exe sin extensión.
     /// </summary>
     /// <param name="pid">Proceso de la app, para leer el título de su ventana principal.</param>
-    /// <param name="window">Ventana de la app (si se conoce, se prefiere a <paramref name="pid"/>).</param>
-    public static string DisplayNameFor(string path, uint? pid = null, IntPtr window = default)
+    /// <remarks>
+    /// Se usa la ventana principal del proceso (no la que tenga el foco, que puede ser un diálogo) y se conserva
+    /// el primer título conseguido: así el nombre no cambia con cada título ("Cargando…") ni se reescribe la regla.
+    /// </remarks>
+    public static string DisplayNameFor(string path, uint? pid = null)
     {
         if (VersionNames.GetOrAdd(path, ReadVersionName) is { } name) return name;
-        var title = window != IntPtr.Zero ? WindowTitle(window) : pid is { } p ? MainWindowTitle(p) : null;
-        if (!string.IsNullOrWhiteSpace(title)) return WindowNames[path] = title.Trim();
-        return WindowNames.TryGetValue(path, out var known) ? known : Path.GetFileNameWithoutExtension(path);
-    }
-
-    private static string? WindowTitle(IntPtr window)
-    {
-        var text = new System.Text.StringBuilder(256);
-        return Native.GetWindowText(window, text, text.Capacity) > 0 ? text.ToString() : null;
+        if (WindowNames.TryGetValue(path, out var known)) return known;
+        var title = pid is { } p ? MainWindowTitle(p) : null;
+        return string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(path) : WindowNames.GetOrAdd(path, title.Trim());
     }
 
     private static string? MainWindowTitle(uint pid)
@@ -158,8 +155,6 @@ public sealed class ForegroundWatcher : IDisposable
 
     private static class Native
     {
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
 
         public const uint EventSystemForeground = 0x0003;
         public const uint WinEventOutOfContext = 0x0000;

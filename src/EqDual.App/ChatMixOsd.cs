@@ -24,6 +24,7 @@ internal sealed class ChatMixOsd : Window
     private readonly Border _gameBar;
     private readonly Border _chatBar;
     private readonly DispatcherTimer _hideTimer;
+    private bool _shown; // visible y sin desvanecerse (la opacidad animada no sirve para saberlo)
 
     private static readonly Brush GameBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x4A)));
     private static readonly Brush ChatBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x5B, 0x9B, 0xFF)));
@@ -100,6 +101,7 @@ internal sealed class ChatMixOsd : Window
         _hideTimer.Tick += (_, _) =>
         {
             _hideTimer.Stop();
+            _shown = false;
             var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250));
             fade.Completed += (_, _) =>
             {
@@ -129,12 +131,12 @@ internal sealed class ChatMixOsd : Window
         _chatBar.Width = value < 0 ? HalfWidth * -value / 100.0 : 0;
         _gameBar.Width = value > 0 ? HalfWidth * value / 100.0 : 0;
 
-        var wasVisible = IsVisible && Opacity > 0.99;
         if (!IsVisible) Show();
         PlaceOnActiveMonitor();
-        // Solo un fundido breve al aparecer (está sobre el juego): sin desplazamientos que redibujen más
-        BeginAnimation(OpacityProperty, wasVisible ? null : new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
-        if (wasVisible) Opacity = 1;
+        // Solo un fundido breve al aparecer (está sobre el juego). Si ya estaba a la vista, o desvaneciéndose,
+        // sigue desde la opacidad actual: girar la perilla rápido no lo hace parpadear
+        if (!_shown) BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120)));
+        _shown = true;
         _hideTimer.Stop();
         _hideTimer.Start();
     }

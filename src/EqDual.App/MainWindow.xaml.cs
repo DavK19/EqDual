@@ -382,6 +382,8 @@ public partial class MainWindow : Window
             page.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show && _animate) AnimateIn(page);
         }
+        // Mover apps de canal en el Mezclador cambia la lista de chat: se relee para que Guardar no la revierta
+        if (name == nameof(OptionsPage)) ChatProcessesBox.Text = string.Join(", ", _host.Options.ChatProcesses);
         if (name == nameof(MixerPage))
         {
             _mixerTimer.Start();

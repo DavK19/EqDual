@@ -96,15 +96,16 @@ internal static class UiTheme
         {
             if (!key.Contains("Accent") || key.Contains("Disabled")) continue;
             var value = dict[key];
-            if (value is Color)
+            // Lo que va «sobre el acento» no toma el acento: el texto pasa a oscuro o blanco según el contraste,
+            // y bordes y capas sobre el acento quedan como estaban
+            var keep = key.StartsWith("ControlStrokeColorOnAccent") || key.StartsWith("LayerOnAccent");
+            if (value is Color c)
             {
-                dict[key] = key.Contains("Dark") ? Shade(accent, 0.8) : accent;
+                dict[key] = key.StartsWith("TextOnAccent") ? onAccent : keep ? c : key.Contains("Dark") ? Shade(accent, 0.8) : accent;
                 continue;
             }
             if (value is not SolidColorBrush brush) continue;
-            var color = key.StartsWith("TextOnAccent") ? onAccent
-                : key.StartsWith("ControlStrokeColorOnAccent") || key.StartsWith("LayerOnAccent") ? brush.Color
-                : accent;
+            var color = key.StartsWith("TextOnAccent") ? onAccent : keep ? brush.Color : accent;
             if (brush.IsFrozen) dict[key] = new SolidColorBrush(color) { Opacity = brush.Opacity };
             else brush.Color = color;
         }
