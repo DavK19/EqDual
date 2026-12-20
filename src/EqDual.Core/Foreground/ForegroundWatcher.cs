@@ -73,7 +73,8 @@ public sealed class ForegroundWatcher : IDisposable
         Native.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0 || ProcessInfo.ExePath(pid) is not { } path) return null;
         // Respaldo si el proceso no tiene ventana principal con título: la ventana raíz de la que tiene el foco
-        // (si es un diálogo, la ventana que lo abrió; nunca el título del propio diálogo)
+        // (si es un diálogo, normalmente la ventana que lo abrió). Solo se llega aquí con ejecutables sin nombre en
+        // sus metadatos, en la práctica juegos; el caso raro de un diálogo dando el nombre se acepta
         var frame = Native.GetAncestor(hwnd, Native.GaRootOwner);
         // Solo si es del mismo proceso y visible: la ventana de otro programa nunca da el nombre, y si la raíz es
         // una ventana oculta del framework (WinForms, Delphi) se usa la propia ventana con el foco
