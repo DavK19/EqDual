@@ -116,6 +116,7 @@ public partial class MainWindow : Window
         _updating = true;
         try
         {
+            if (HeadphonesPage.Visibility == Visibility.Visible) LoadHeadphones();
             SideHeadphone.Text = s.Headphone?.Profile.Name ?? "Sin audífono";
             SideStatus.Text = s.Headphone is null ? "○ Desconectado" : $"● Conectado · {s.Headphone.Output.Name}";
             var statusBrush = s.Headphone is null ? "EqTextDimBrush" : "EqAccentBrush";
@@ -194,7 +195,6 @@ public partial class MainWindow : Window
         OsdCheck.IsChecked = o.ShowChatMixOsd;
         PresetNoticesCheck.IsChecked = o.PresetNotices;
         HeadphoneNoticesCheck.IsChecked = o.HeadphoneNotices;
-        HeadphonesList.ItemsSource = _host.Headphones;
         NoticeCornerCombo.ItemsSource ??= CornerOptions.Select(c => c.Label).ToList();
         NoticeCornerCombo.SelectedIndex = Math.Max(0, Array.FindIndex(CornerOptions, c => c.Value == o.NoticeCorner));
         UpdateUnmuteButton();
@@ -449,7 +449,7 @@ public partial class MainWindow : Window
     private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         // Tag guarda el icono: la página se elige por la posición en la barra lateral
-        string[] pages = [nameof(MixerPage), nameof(RulesPage), nameof(OptionsPage)];
+        string[] pages = [nameof(MixerPage), nameof(HeadphonesPage), nameof(RulesPage), nameof(OptionsPage)];
         if (NavList.SelectedIndex is var i && (i < 0 || i >= pages.Length)) return;
         var name = pages[NavList.SelectedIndex];
         foreach (FrameworkElement page in Pages.Children)
@@ -459,6 +459,7 @@ public partial class MainWindow : Window
             if (show && _animate) AnimateIn(page);
         }
         // Mover apps de canal en el Mezclador cambia la lista de chat: se relee para que Guardar no la revierta
+        if (name == nameof(HeadphonesPage)) LoadHeadphones();
         if (name == nameof(OptionsPage)) ChatProcessesBox.Text = string.Join(", ", _host.Options.ChatProcesses);
         if (name == nameof(MixerPage))
         {
@@ -552,20 +553,6 @@ public partial class MainWindow : Window
     private void StepSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (StepText is not null) StepText.Text = $"{(int)e.NewValue}";
-    }
-
-    /// <summary>Abre Opciones en la tarjeta de Audífonos (desde «Configurar» del aviso de audífono nuevo).</summary>
-    /// <param name="name">Audífono configurado desde el aviso.</param>
-    /// <param name="added">Si se acaba de agregar (falso si ya estaba: no se muestra la nota).</param>
-    public void ShowHeadphones(string name, bool added)
-    {
-        NavList.SelectedItem = NavOptions;
-        HeadphonesList.ItemsSource = _host.Headphones;
-        NewHeadphoneHint.Visibility = added ? Visibility.Visible : Visibility.Collapsed;
-        NewHeadphoneHint.Text = $"«{name}» se agregó con una corrección vacía: suena igual que antes. Para que reciba la EQ, " +
-            "Equalizer APO debe estar instalado en esa salida (Configurator de Equalizer APO). Su corrección se podrá editar aquí en la próxima versión.";
-        // Tras mostrarse la página: desplazarse hasta la tarjeta
-        Dispatcher.BeginInvoke(() => HeadphonesCard.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private static readonly (string Value, string Label)[] CornerOptions =

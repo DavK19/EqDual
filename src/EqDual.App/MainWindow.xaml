@@ -281,6 +281,7 @@
                 <ListBox x:Name="NavList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}"
                          SelectionChanged="NavList_SelectionChanged">
                     <ListBoxItem Content="Mezclador" x:Name="NavMixer" Tag="M4 21V14M4 10V3M12 21V12M12 8V3M20 21V16M20 12V3M1 14h6M9 8h6M17 16h6" />
+                    <ListBoxItem Content="Audífonos" x:Name="NavHeadphones" Tag="M3 18v-6a9 9 0 0 1 18 0v6M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z" />
                     <ListBoxItem Content="Reglas por app" x:Name="NavRules" Tag="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 9h18M9 21V9" />
                     <ListBoxItem Content="Opciones" x:Name="NavOptions" Tag="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
                 </ListBox>
@@ -336,6 +337,112 @@
                         <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
+            </DockPanel>
+
+            <!-- Audífonos -->
+            <DockPanel x:Name="HeadphonesPage" Margin="28,24" Visibility="Collapsed">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,20">
+                    <Button x:Name="AddHeadphoneButton" DockPanel.Dock="Right" Content="+ Agregar audífono" VerticalAlignment="Bottom"
+                            Style="{DynamicResource AccentButtonStyle}" Click="AddHeadphone_Click" />
+                    <StackPanel>
+                        <TextBlock Text="Audífonos" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Cada audífono tiene su EQ de corrección; los presets de uso se suman encima." Style="{StaticResource Subtitle}" />
+                    </StackPanel>
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="270" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Lista -->
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="4,10,4,0"
+                                   Text="Conecta otro audífono y pulsa «Agregar audífono»: EqDual detecta la salida nueva." />
+                        <ListBox x:Name="HeadphoneListBox" Background="Transparent" BorderThickness="0"
+                                 SelectionChanged="HeadphoneListBox_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Margin" Value="0,0,0,8" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Root" Background="{DynamicResource EqCardBrush}" BorderBrush="{DynamicResource EqBorderBrush}"
+                                                        BorderThickness="1" CornerRadius="10" Padding="14,10">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Root" Property="Background" Value="{DynamicResource EqHoverBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource EqAccentBrush}" />
+                                                        <Setter TargetName="Root" Property="Background" Value="{DynamicResource EqAccentSoftBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding WindowsName}" Style="{StaticResource Hint}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="12" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <!-- Detalle -->
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <Border x:Name="HeadphoneDetail" Style="{StaticResource Card}" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Quitar" VerticalAlignment="Top" Click="RemoveHeadphone_Click" />
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock Text="Nombre del audífono" Style="{StaticResource Small}" />
+                                        <TextBox x:Name="HpNameBox" Margin="0,6,0,0" FontSize="16" FontWeight="SemiBold" MaxWidth="360"
+                                                 HorizontalAlignment="Left" MinWidth="260" LostKeyboardFocus="HpNameBox_LostFocus" KeyDown="HpNameBox_KeyDown"
+                                                 AutomationProperties.Name="Nombre del audífono" />
+                                        <TextBlock x:Name="HpWindowsText" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Grid Margin="0,18,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Salida de audio" Style="{StaticResource Small}" />
+                                        <ComboBox x:Name="HpOutputCombo" Margin="0,6,0,0" SelectionChanged="HpOutputCombo_SelectionChanged"
+                                                  AutomationProperties.Name="Salida de audio" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Micrófono" Style="{StaticResource Small}" />
+                                        <ComboBox x:Name="HpMicCombo" Margin="0,6,0,0" SelectionChanged="HpMicCombo_SelectionChanged"
+                                                  AutomationProperties.Name="Micrófono" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="HpError" Foreground="#F2994A" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <Border Background="{DynamicResource EqHoverBrush}" CornerRadius="10" Padding="14" Margin="0,18,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="EQ de corrección" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="HpCorrectionText" Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="NewHeadphoneHint" Style="{StaticResource Hint}" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
+                    <TextBlock x:Name="NoHeadphonesText" Grid.Column="2" Style="{StaticResource Subtitle}" Visibility="Collapsed"
+                               Text="Todavía no hay audífonos. Conecta uno y pulsa «Agregar audífono»." />
+                </Grid>
             </DockPanel>
 
             <!-- Reglas -->
@@ -464,27 +571,11 @@
                         </StackPanel>
                     </Border>
 
-                    <Border x:Name="HeadphonesCard" Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
                         <StackPanel>
                             <TextBlock Text="Audífonos" Style="{StaticResource CardTitle}" />
-                            <!-- Configurados, en orden de prioridad (el editor completo llega con la entrega 5.3) -->
-                            <ItemsControl x:Name="HeadphonesList" Margin="0,0,0,10">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border x:Name="Row" Background="{DynamicResource EqHoverBrush}" BorderBrush="{DynamicResource EqBorderBrush}"
-                                                BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0">
-                                                    <Run Text="Coincide con «" /><Run Text="{Binding DevicePattern, Mode=OneWay}" /><Run Text="» · corrección " /><Run Text="{Binding CorrectionPreset, Mode=OneWay}" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock x:Name="NewHeadphoneHint" Style="{StaticResource Hint}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="Collapsed"
-                                       Text="Agregado con una corrección vacía: suena igual que antes. Para que reciba la EQ, Equalizer APO debe estar instalado en esa salida (Configurator de Equalizer APO). Su corrección se podrá editar aquí en la próxima versión." />
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,10"
+                                       Text="Nombres, salida, micrófono y corrección de cada audífono: en la sección Audífonos." />
                             <CheckBox x:Name="SwitchDevicesCheck"
                                       Content="Al conectar unos audífonos, usarlos como salida y micrófono predeterminados" />
                         </StackPanel>

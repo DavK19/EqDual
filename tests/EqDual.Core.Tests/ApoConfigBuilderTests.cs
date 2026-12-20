@@ -12,7 +12,9 @@ public class ApoConfigBuilderTests
         [
             new("Truthear Gate", "UGREEN", "TruthearGate.txt"),
             new("Arctis Nova 5", "Arctis Nova 5", "ArctisNova5.txt"),
-        ], new UsePreset("Pasos", -3.5));
+        ], new UsePreset("Pasos", -3.5),
+            // Conectado: también por el GUID de su salida (APO no compara con el nombre completo de Windows)
+            new Dictionary<string, string> { ["Truthear Gate"] = "{0.0.0.00000000}.{9b9fca0c-1617-5d57-8a96-4803d3f2d139}" });
 
         // Solo las líneas que interpreta APO, en orden
         var directives = text.Split('\n')
@@ -22,7 +24,7 @@ public class ApoConfigBuilderTests
 
         Assert.Equal(
         [
-            "Device: UGREEN",
+            "Device: UGREEN; {9b9fca0c-1617-5d57-8a96-4803d3f2d139}",
             @"Include: correction\TruthearGate.txt",
             "Preamp: -3.5 dB",
             @"Include: use\Pasos.txt",

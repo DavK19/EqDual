@@ -5,7 +5,12 @@ namespace EqDual.Core.Settings;
 /// <param name="DevicePattern">Texto que contiene el nombre del dispositivo en Windows (sin distinguir mayúsculas).
 /// Es el mismo criterio que usa la línea <c>Device:</c> de Equalizer APO.</param>
 /// <param name="CorrectionPreset">Archivo de corrección dentro de <c>eqdual\correction\</c>.</param>
-public sealed record HeadphoneProfile(string Name, string DevicePattern, string CorrectionPreset);
+/// <summary>Audífono configurado.</summary>
+/// <param name="Name">Nombre propio que se muestra (p. ej. «Truthear Gate»).</param>
+/// <param name="DevicePattern">Texto que reconoce su salida en el nombre de Windows (p. ej. «UGREEN»).</param>
+/// <param name="CorrectionPreset">Archivo de su EQ de corrección en <c>correction\</c>.</param>
+/// <param name="MicrophonePattern">Micrófono elegido a mano; <c>null</c> = el del mismo aparato.</param>
+public sealed record HeadphoneProfile(string Name, string DevicePattern, string CorrectionPreset, string? MicrophonePattern = null);
 
 public sealed class AppSettings
 {

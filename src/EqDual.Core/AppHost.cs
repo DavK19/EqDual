@@ -549,7 +549,8 @@ public sealed class AppHost : IDisposable
         var path = Path.Combine(_settings.ApoEqDualDirectory, "active.txt");
         try
         {
-            var content = ApoConfigBuilder.Build(_settings.Headphones, _presets.Load(_usePreset));
+            var outputIds = _connected.ToDictionary(m => m.Profile.Name, m => m.Output.Id);
+            var content = ApoConfigBuilder.Build(_settings.Headphones, _presets.Load(_usePreset), outputIds);
             if (AtomicFile.WriteIfChanged(path, content)) Log.Info($"Config de APO actualizada ({_usePreset})");
         }
         catch (Exception ex)
@@ -673,7 +674,10 @@ public sealed class AppHost : IDisposable
 
             _headphone = match;
             var connectedChanged = !connected.Select(m => m.Profile.Name).SequenceEqual(_connected.Select(m => m.Profile.Name));
+            var outputsChanged = !connected.Select(m => m.Output.Id).SequenceEqual(_connected.Select(m => m.Output.Id));
             _connected = connected;
+            // active.txt lleva el GUID de la salida de cada audífono conectado: se reescribe si cambian
+            if (outputsChanged) WriteApoConfig();
             var headphoneChanged = match?.Profile.Name != _lastHeadphone;
             _lastHeadphone = match?.Profile.Name;
 
@@ -738,6 +742,79 @@ public sealed class AppHost : IDisposable
         _store.TryUpdate(s => s.DismissedOutputs = list);
     }
 
+    /// <summary>Salidas y micrófonos activos ahora (para elegirlos en la pantalla Audífonos).</summary>
+    public IReadOnlyList<AudioDevice> GetAudioDevices()
+    {
+        try
+        {
+            return _devices.GetActiveDevices();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"No se pudieron leer los dispositivos: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>Audífonos conectados ahora, con su salida y micrófono reconocidos.</summary>
+    public IReadOnlyList<HeadphoneMatch> ConnectedHeadphones
+    {
+        get { lock (_gate) return _connected; }
+    }
+
+    /// <summary>
+    /// Cambia un audífono: nombre propio, salida que lo reconoce y micrófono (<c>null</c> = el del mismo aparato).
+    /// </summary>
+    /// <returns>Un error para mostrar, o <c>null</c> si se guardó.</returns>
+    public string? UpdateHeadphone(string currentName, string name, string devicePattern, string? microphonePattern)
+    {
+        name = name.Trim();
+        devicePattern = devicePattern.Trim();
+        if (name.Length == 0) return "El nombre no puede quedar vacío.";
+        if (devicePattern.Length == 0) return "Elige la salida del audífono.";
+        lock (_gate)
+        {
+            var index = _settings.Headphones.FindIndex(h => h.Name == currentName);
+            if (index < 0) return "Ese audífono ya no existe.";
+            if (_settings.Headphones.Any(h => h.Name != currentName && h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                return $"Ya hay un audífono llamado «{name}».";
+            var headphones = _settings.Headphones.ToList();
+            headphones[index] = headphones[index] with { Name = name, DevicePattern = devicePattern, MicrophonePattern = microphonePattern };
+            var preferred = _settings.PreferredHeadphone == currentName ? name : _settings.PreferredHeadphone;
+            _settings.Headphones = headphones;
+            _settings.PreferredHeadphone = preferred;
+            _store.TryUpdate(s => (s.Headphones, s.PreferredHeadphone) = (headphones, preferred));
+            if (_lastHeadphone == currentName) _lastHeadphone = name; // un cambio de nombre no es otro audífono
+            Log.Info($"Audífono actualizado: {currentName} → {name} («{devicePattern}», micrófono {microphonePattern ?? "automático"})");
+            _connected = []; // fuerza a releer y reescribir active.txt con los nuevos datos
+        }
+        RefreshDevices();
+        RaiseStateChanged();
+        return null;
+    }
+
+    /// <summary>Quita un audífono (su archivo de corrección se conserva).</summary>
+    public void RemoveHeadphone(string name)
+    {
+        lock (_gate)
+        {
+            var headphones = _settings.Headphones.Where(h => h.Name != name).ToList();
+            if (headphones.Count == _settings.Headphones.Count) return;
+            var preferred = _settings.PreferredHeadphone == name ? null : _settings.PreferredHeadphone;
+            _settings.Headphones = headphones;
+            _settings.PreferredHeadphone = preferred;
+            _store.TryUpdate(s => (s.Headphones, s.PreferredHeadphone) = (headphones, preferred));
+            Log.Info($"Audífono quitado: {name}");
+            WriteApoConfig();
+        }
+        RefreshDevices();
+        RaiseStateChanged();
+    }
+
+    /// <summary>Agrega a mano una salida conectada como audífono («+ Agregar audífono»).</summary>
+    public (HeadphoneProfile Profile, bool Added) AddHeadphone(AudioDevice output) =>
+        AddHeadphone(new HeadphoneNotice(output, [output.Id]));
+
     /// <summary>Audífonos configurados, en orden de prioridad.</summary>
     public IReadOnlyList<HeadphoneProfile> Headphones
     {
@@ -768,9 +845,7 @@ public sealed class AppHost : IDisposable
             var name = baseName;
             for (var n = 2; _settings.Headphones.Any(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++)
                 name = $"{baseName} ({n})";
-            // El nombre del aparato reconoce su salida y su micrófono; si es genérico ("USB Audio Device") también
-            // reconocería otros (una webcam, otro dongle): entonces se usa el nombre completo de la salida
-            var pattern = IsGenericName(device.InterfaceName) ? device.Name : device.InterfaceName.Trim();
+            var pattern = HeadphoneSelector.PatternFor(device);
             var file = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".txt";
             var correction = Path.Combine(_settings.ApoEqDualDirectory, "correction", file);
             try
@@ -797,14 +872,6 @@ public sealed class AppHost : IDisposable
         RefreshDevices();
         return (profile, true);
     }
-
-    private static readonly string[] GenericNames =
-        ["USB Audio Device", "USB Audio", "USB Audio DAC", "USB Audio CODEC", "USB2.0 Device", "USB Advanced Audio Device",
-         "Headphones", "Headset", "Speakers", "Audio Device", "Generic USB Audio"];
-
-    private static bool IsGenericName(string interfaceName) =>
-        string.IsNullOrWhiteSpace(interfaceName)
-        || GenericNames.Any(g => interfaceName.Trim().Equals(g, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Si la barra lateral de la ventana está minimizada.</summary>
     public bool SidebarCollapsed

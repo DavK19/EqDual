@@ -44,4 +44,26 @@ public class HeadphoneSelectorTests
         Assert.Equal(expectedOutput, match?.Output.Name);
         Assert.Equal(expectedMic, match?.Microphone?.Name);
     }
+
+    [Theory]
+    [InlineData("nombre genérico: el micrófono del mismo aparato", null, "Micrófono (USB Audio Device)")]
+    [InlineData("elegido a mano: ese, aunque sea de otro aparato", "Micrófono (Yeti)", "Micrófono (Yeti)")]
+    public void Microfono(string caso, string? micPattern, string expectedMic)
+    {
+        // Salida reconocida por su nombre completo (genérico): ningún micrófono contiene ese texto
+        AudioDevice Device(string id, string name, DeviceFlow flow, string container) => new(id, name, flow) { ContainerId = container };
+        var devices = new[]
+        {
+            Device("o", "Auriculares (USB Audio Device)", DeviceFlow.Playback, "dongle"),
+            Device("w", "Micrófono (USB Audio Device)", DeviceFlow.Recording, "webcam"),
+            Device("m", "Micrófono (USB Audio Device)", DeviceFlow.Recording, "dongle"),
+            Device("y", "Micrófono (Yeti)", DeviceFlow.Recording, "yeti"),
+        };
+        var profile = new HeadphoneProfile("Dongle", "Auriculares (USB Audio Device)", "Dongle.txt", micPattern);
+
+        var match = HeadphoneSelector.Select(devices, [profile], []);
+
+        Assert.True(expectedMic == match?.Microphone?.Name, caso);
+        if (micPattern is null) Assert.Equal("m", match!.Microphone!.Id); // el del dongle, no el de la webcam
+    }
 }

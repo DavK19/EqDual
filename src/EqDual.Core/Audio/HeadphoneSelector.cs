@@ -29,7 +29,12 @@ public static class HeadphoneSelector
         {
             var output = Find(devices, DeviceFlow.Playback, profile.DevicePattern, excludePatterns);
             if (output is null) continue;
-            var mic = Find(devices, DeviceFlow.Recording, profile.DevicePattern, excludePatterns);
+            // Micrófono: el elegido a mano; si no, el que coincide con el audífono o, si no hay, el del mismo aparato
+            // (así también se encuentra el de un audífono con nombre genérico)
+            var mic = profile.MicrophonePattern is { } micPattern
+                ? Find(devices, DeviceFlow.Recording, micPattern, [])
+                : Find(devices, DeviceFlow.Recording, profile.DevicePattern, excludePatterns)
+                  ?? SameDevice(devices, output);
             result.Add(new HeadphoneMatch(profile, output, mic));
         }
         return result;
@@ -49,6 +54,27 @@ public static class HeadphoneSelector
                 && !(flow == DeviceFlow.Recording && IsHandsFree(d)))
             .OrderBy(d => IsHandsFree(d) ? 1 : 0)
             .FirstOrDefault();
+
+    /// <summary>
+    /// Texto para reconocer una salida: el nombre del aparato («UGREEN CM720 USB Audio»), que reconoce su salida y su
+    /// micrófono; si es genérico («USB Audio Device») también reconocería otros (una webcam, otro dongle), así que se
+    /// usa el nombre completo de la salida (el micrófono se encuentra entonces por ser del mismo aparato).
+    /// </summary>
+    public static string PatternFor(AudioDevice output) =>
+        IsGenericName(output.InterfaceName) ? output.Name : output.InterfaceName.Trim();
+
+    private static readonly string[] GenericNames =
+        ["USB Audio Device", "USB Audio", "USB Audio DAC", "USB Audio CODEC", "USB2.0 Device", "USB Advanced Audio Device",
+         "Headphones", "Headset", "Speakers", "Audio Device", "Generic USB Audio"];
+
+    private static bool IsGenericName(string interfaceName) =>
+        string.IsNullOrWhiteSpace(interfaceName)
+        || GenericNames.Any(g => interfaceName.Trim().Equals(g, StringComparison.OrdinalIgnoreCase));
+
+    private static AudioDevice? SameDevice(IReadOnlyList<AudioDevice> devices, AudioDevice output) =>
+        string.IsNullOrEmpty(output.ContainerId)
+            ? null
+            : devices.FirstOrDefault(d => d.Flow == DeviceFlow.Recording && d.ContainerId == output.ContainerId && !IsHandsFree(d));
 
     private static bool IsHandsFree(AudioDevice d) => d.Enumerator.Equals("BTHHFENUM", StringComparison.OrdinalIgnoreCase);
 
