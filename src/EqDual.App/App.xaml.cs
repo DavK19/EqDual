@@ -36,6 +36,13 @@ public partial class App : Application
             return;
         }
 
+        // Copia elevada que lanza el asistente para preparar Equalizer APO (ver ApoSetup): hace eso y termina
+        if (e.Args is ["--prepare-apo", var configDir, var sid])
+        {
+            Shutdown(ApoSetup.RunElevatedPart(configDir, sid));
+            return;
+        }
+
         // Una sola instancia: si ya hay una corriendo, se le pide que abra su ventana y esta se cierra
         _singleInstance = new Mutex(true, @"Local\EqDual", out var isFirst);
         if (!isFirst)
@@ -80,6 +87,15 @@ public partial class App : Application
         {
             var store = SettingsStore.Default;
             var settings = store.Load();
+            // Equalizer APO instalado en otra carpeta: la de EqDual va dentro de su config
+            var apo = EqDual.Core.Apo.ApoInstallation.Check();
+            if (apo.EqDualDirectory is { } apoDir && !string.Equals(apoDir, settings.ApoEqDualDirectory, StringComparison.OrdinalIgnoreCase)
+                && !Directory.Exists(settings.ApoEqDualDirectory))
+            {
+                settings.ApoEqDualDirectory = apoDir;
+                store.TryUpdate(s => s.ApoEqDualDirectory = apoDir);
+                Log.Info($"Carpeta de EqDual en Equalizer APO: {apoDir}");
+            }
 
             // Se crea en el hilo de la interfaz: el detector de primer plano necesita su bucle de mensajes
             var host = new AppHost(settings, store);
@@ -95,6 +111,7 @@ public partial class App : Application
                 openSettings: () => OpenInShell(store.FilePath),
                 openLog: () => OpenInShell(Log.FilePath),
                 openPresets: () => OpenInShell(host.UsePresetsDirectory),
+                openSetup: () => ShowSetup(host),
                 exit: () =>
                 {
                     // Primero la ventana: puede preguntar por cambios sin guardar del Ecualizador (y cancelarse)
@@ -134,7 +151,9 @@ public partial class App : Application
             RegisterHotkeys(messages, host, settings, () => ShowOsd(host));
 
             _openWindow = () => OpenWindow(host, store);
-            if (_openRequested) _openWindow();
+            // Primer arranque (o Equalizer APO sin preparar): el asistente; si no, lo de siempre
+            if (apo.Status != EqDual.Core.Apo.ApoStatus.Ready || (!host.SetupDone && host.Headphones.Count == 0)) ShowSetup(host);
+            else if (_openRequested) _openWindow();
 
             // El arranque (enumerar salidas y sesiones de audio, leer archivos) deja basura que el GC, en reposo,
             // tardaría mucho en recoger (en equipos con muchos núcleos su umbral es alto): se recoge una vez
@@ -156,8 +175,25 @@ public partial class App : Application
         }
     }
 
+    private SetupWindow? _setup;
+
+    /// <summary>Abre (o trae al frente) el asistente de primer arranque.</summary>
+    private void ShowSetup(AppHost host)
+    {
+        if (_setup is not null)
+        {
+            _setup.Activate();
+            return;
+        }
+        _setup = new SetupWindow(host, host.Appearance);
+        _setup.Closed += (_, _) => _setup = null;
+        _setup.Show();
+        _setup.Activate();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _setup?.Close();
         // La ventana se cierra antes de liberar el host: así termina la vista previa del Ecualizador
         if (_window is not null)
         {

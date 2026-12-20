@@ -77,6 +77,9 @@ public partial class MainWindow
         HpWindowsText.Text = match is null
             ? $"Desconectado · se reconoce por «{profile.DevicePattern}» en el nombre de Windows"
             : $"En Windows: {match.Output.DisplayName} · ● Conectado";
+        // Sin APO en la salida la corrección no suena, aunque todo lo demás esté bien
+        if (match is not null && !EqDual.Core.Apo.ApoInstallation.IsInstalledOnDevice(match.Output.Id))
+            HpWindowsText.Text += " · ⚠ Equalizer APO no está instalado en esta salida: ábrelo desde «Asistente de configuración…» en la bandeja";
 
         var devices = _host.GetAudioDevices();
         // Salida: las conectadas; si está desconectado, su patrón actual como primera opción

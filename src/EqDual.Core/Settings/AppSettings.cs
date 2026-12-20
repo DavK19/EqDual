@@ -38,12 +38,11 @@ public sealed record HeadphoneProfile(string Name, string DevicePattern, string 
 
 public sealed class AppSettings
 {
-    /// <summary>Orden de prioridad: si hay varios conectados, gana el primero.</summary>
-    public List<HeadphoneProfile> Headphones { get; set; } =
-    [
-        new("Truthear Gate", "UGREEN", "TruthearGate.txt"),
-        new("Arctis Nova 5", "Arctis Nova 5", "ArctisNova5.txt"),
-    ];
+    /// <summary>Orden de prioridad: si hay varios conectados, gana el primero. Se agregan desde la app.</summary>
+    public List<HeadphoneProfile> Headphones { get; set; } = [];
+
+    /// <summary>Si ya se terminó el asistente de primer arranque.</summary>
+    public bool SetupDone { get; set; }
 
     /// <summary>Dispositivos que se ignoran aunque coincidan con un patrón (por ejemplo el canal "Chat" de un dongle).</summary>
     public List<string> ExcludePatterns { get; set; } = ["Chat"];

@@ -35,4 +35,13 @@ public class ApoConfigBuilderTests
             "Device: all",
         ], directives);
     }
+
+    [Theory]
+    [InlineData("el que escribe EqDual (con BOM)", "\uFEFF# Equalizer APO - gestionado por EqDual\r\nInclude: eqdual\\active.txt\r\n", true)]
+    [InlineData("escrito a mano, con otros espacios y barra normal", "Preamp: -6 dB\nInclude:eqdual/active.txt", true)]
+    [InlineData("el de recién instalado APO", "Preamp: -6 dB\nInclude: example.txt\nFilter 1: ON PK Fc 50 Hz Gain -9 dB Q 2", false)]
+    [InlineData("comentado", "# Include: eqdual\\active.txt", false)]
+    [InlineData("vacío", "", false)]
+    public void Detecta_si_config_txt_carga_lo_de_EqDual(string caso, string config, bool expected) =>
+        Assert.True(expected == ApoInstallation.IncludesEqDual(config), caso);
 }

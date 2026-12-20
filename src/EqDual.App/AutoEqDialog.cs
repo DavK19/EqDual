@@ -96,6 +96,7 @@ internal sealed class AutoEqDialog : Window
             _debounce.Stop();
             _searching?.Cancel();
             _downloading?.Cancel();
+            _host.ReleaseAutoEqIndex();
         };
         SourceInitialized += (_, _) => UiTheme.ApplyTitleBar(this, owner.Appearance);
     }

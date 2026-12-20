@@ -1164,6 +1164,42 @@ public sealed class AppHost : IDisposable
         return clean.Length == 0 ? "correccion" : clean;
     }
 
+    // ---- Primer arranque ----
+
+    /// <summary>Si ya se terminó el asistente de primer arranque.</summary>
+    public bool SetupDone
+    {
+        get { lock (_gate) return _settings.SetupDone; }
+    }
+
+    public void CompleteSetup()
+    {
+        lock (_gate)
+        {
+            _settings.SetupDone = true;
+            _store.TryUpdate(s => s.SetupDone = true);
+        }
+    }
+
+    /// <summary>
+    /// Equalizer APO acaba de quedar preparado (carpeta y permiso nuevos): se crean los presets, se escribe
+    /// <c>active.txt</c> y se empiezan a vigilar los presets, que al arrancar no se pudo.
+    /// </summary>
+    public void ApoPrepared()
+    {
+        try
+        {
+            _presets.EnsureDefaults();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudieron crear los presets de uso: {ex.Message}");
+        }
+        lock (_gate) WriteApoConfig();
+        if (_presetWatcher is null) WatchPresetFiles();
+        RaiseStateChanged();
+    }
+
     // ---- AutoEq ----
 
     private static readonly HttpClient Http = CreateHttp();
@@ -1175,6 +1211,9 @@ public sealed class AppHost : IDisposable
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EqDual");
         return http;
     }
+
+    /// <summary>Suelta la lista de AutoEq en memoria (al cerrar la búsqueda; queda guardada en disco).</summary>
+    public void ReleaseAutoEqIndex() => _autoEq = null;
 
     private string AutoEqCachePath => Path.Combine(Path.GetDirectoryName(_store.FilePath) ?? ".", "autoeq-index.md");
 

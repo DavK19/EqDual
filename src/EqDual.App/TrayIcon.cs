@@ -30,7 +30,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Action _showOsd;
 
     public TrayIcon(AppHost host, MessageWindow messages, Action openWindow, Action showOsd,
-        Action openSettings, Action openLog, Action openPresets, Action exit)
+        Action openSettings, Action openLog, Action openPresets, Action openSetup, Action exit)
     {
         _showOsd = showOsd;
         _host = host;
@@ -83,6 +83,7 @@ internal sealed class TrayIcon : IDisposable
         menu.Items.Add(_asignarMenu);
         menu.Items.Add(new Separator());
         menu.Items.Add(autostart);
+        menu.Items.Add(Item("Asistente de configuración…", openSetup));
         menu.Items.Add(Item("Abrir carpeta de presets", openPresets));
         menu.Items.Add(Item("Abrir configuración (settings.json)", openSettings));
         menu.Items.Add(Item("Abrir registro", openLog));

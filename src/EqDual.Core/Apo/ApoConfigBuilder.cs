@@ -47,7 +47,7 @@ public static class ApoConfigBuilder
     }
 
     /// <summary>GUID de una salida a partir de su id de Windows ("{0.0.0.00000000}.{guid}").</summary>
-    private static string? EndpointGuid(string deviceId)
+    public static string? EndpointGuid(string deviceId)
     {
         var dot = deviceId.LastIndexOf('.');
         var guid = dot >= 0 ? deviceId[(dot + 1)..] : deviceId;
