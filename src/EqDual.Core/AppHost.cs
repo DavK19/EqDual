@@ -1108,12 +1108,13 @@ public sealed class AppHost : IDisposable
                 var index = _settings.Headphones.FindIndex(h => h.Name == headphone);
                 if (index < 0) return "Ese audífono ya no existe.";
                 var profile = _settings.Headphones[index];
-                var dir = Path.Combine(_settings.ApoEqDualDirectory, "correction");
-                Directory.CreateDirectory(dir);
+                // En una subcarpeta propia: así no choca con el archivo de corrección de un audífono nuevo
+                var correction = Path.Combine(_settings.ApoEqDualDirectory, "correction");
+                Directory.CreateDirectory(Path.Combine(correction, VariantsFolder));
                 var stem = SafeFileName($"{headphone} - {name}");
-                var file = stem + ".txt";
-                for (var n = 2; File.Exists(Path.Combine(dir, file)); n++) file = $"{stem} ({n}).txt";
-                AtomicFile.WriteAllText(Path.Combine(dir, file), content.Format());
+                var file = $@"{VariantsFolder}\{stem}.txt";
+                for (var n = 2; File.Exists(Path.Combine(correction, file)); n++) file = $@"{VariantsFolder}\{stem} ({n}).txt";
+                AtomicFile.WriteAllText(Path.Combine(correction, file), content.Format());
                 var variants = profile.AllVariants().Append(new CorrectionVariant(name, file)).ToList();
                 ReplaceHeadphone(index, profile with { CorrectionPreset = file, Variants = variants });
                 Log.Info($"Variante nueva de {headphone}: «{name}» ({file})");
@@ -1154,6 +1155,8 @@ public sealed class AppHost : IDisposable
         return null;
     }
 
+    private const string VariantsFolder = "variantes";
+
     private static string SafeFileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
@@ -1186,21 +1189,29 @@ public sealed class AppHost : IDisposable
             var cache = AutoEqCachePath;
             string? text = null;
             if (File.Exists(cache) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < TimeSpan.FromDays(7))
-                text = await File.ReadAllTextAsync(cache, ct);
+                text = await ReadCacheAsync(cache);
             if (text is null)
             {
                 try
                 {
                     text = await Http.GetStringAsync(AutoEqIndex.IndexUrl, ct);
-                    AtomicFile.WriteAllText(cache, text);
                     Log.Info("Índice de AutoEq descargado");
                 }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
                     if (ct.IsCancellationRequested) throw;
                     Log.Error($"No se pudo descargar el índice de AutoEq: {ex.Message}");
-                    if (File.Exists(cache)) text = await File.ReadAllTextAsync(cache, CancellationToken.None);
-                    else return ([], "No se pudo descargar la lista de AutoEq. Revisa la conexión a internet.");
+                    text = await ReadCacheAsync(cache); // sin conexión sirve aunque sea viejo
+                    if (text is null) return ([], "No se pudo descargar la lista de AutoEq. Revisa la conexión a internet.");
+                }
+                // Guardarla es opcional: si falla, la búsqueda sigue con lo descargado
+                try
+                {
+                    AtomicFile.WriteAllText(cache, text);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Log.Error($"No se pudo guardar el índice de AutoEq en {cache}: {ex.Message}");
                 }
             }
             var entries = AutoEqIndex.Parse(text);
@@ -1208,6 +1219,19 @@ public sealed class AppHost : IDisposable
             _autoEq = entries;
         }
         return (AutoEqIndex.Search(_autoEq, query), null);
+    }
+
+    private static async Task<string?> ReadCacheAsync(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"No se pudo leer el índice de AutoEq guardado ({path}): {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>Descarga la corrección de AutoEq de una medición y la agrega como variante activa del audífono.</summary>

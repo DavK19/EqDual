@@ -1,27 +1,27 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace EqDual.Core.Presets;
 
-/// <summary>Una mediciÃ³n del repositorio pÃºblico de AutoEq (un audÃ­fono medido por una fuente).</summary>
+/// <summary>Una medición del repositorio público de AutoEq (un audífono medido por una fuente).</summary>
 /// <param name="Path">Carpeta relativa a <c>results/</c>, ya decodificada (p. ej. <c>oratory1990/in-ear/Truthear Gate</c>).</param>
 public sealed record AutoEqEntry(string Name, string Source, string? Rig, string Path)
 {
-    /// <summary>Texto para mostrar la fuente: Â«oratory1990Â» o Â«crinacle Â· 711Â».</summary>
-    public string SourceLabel => Rig is null ? Source : $"{Source} Â· {Rig}";
+    /// <summary>Texto para mostrar la fuente: «oratory1990» o «crinacle · 711».</summary>
+    public string SourceLabel => Rig is null ? Source : $"{Source} · {Rig}";
 }
 
 /// <summary>
-/// Ãndice de AutoEq (<c>results/INDEX.md</c> de github.com/jaakkopasanen/AutoEq): lectura y bÃºsqueda. Las
-/// descargas las hace quien lo usa; aquÃ­ solo hay lÃ³gica pura.
+/// Índice de AutoEq (<c>results/INDEX.md</c> de github.com/jaakkopasanen/AutoEq): lectura y búsqueda. Las
+/// descargas las hace quien lo usa; aquí solo hay lógica pura.
 /// </summary>
 public static partial class AutoEqIndex
 {
     public const string IndexUrl = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md";
     private const string ResultsUrl = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/";
 
-    // Fuentes con mediciones mÃ¡s fiables primero (a igualdad de nombre)
+    // Fuentes con mediciones más fiables primero (a igualdad de nombre)
     private static readonly string[] PreferredSources = ["oratory1990", "crinacle", "Rtings", "Innerfidelity", "Headphone.com Legacy"];
 
     public static IReadOnlyList<AutoEqEntry> Parse(string markdown)
@@ -40,7 +40,7 @@ public static partial class AutoEqIndex
     }
 
     /// <summary>
-    /// Mediciones cuyo nombre contiene todas las palabras buscadas (sin importar mayÃºsculas ni tildes). Primero el
+    /// Mediciones cuyo nombre contiene todas las palabras buscadas (sin importar mayúsculas ni tildes). Primero el
     /// nombre exacto, luego los que empiezan por lo buscado, y a igualdad las fuentes preferidas.
     /// </summary>
     public static IReadOnlyList<AutoEqEntry> Search(IReadOnlyList<AutoEqEntry> entries, string query, int limit = 50)
@@ -60,7 +60,7 @@ public static partial class AutoEqIndex
             .ToList();
     }
 
-    /// <summary>URL del <c>ParametricEQ.txt</c> de una mediciÃ³n (el mismo formato que lee Equalizer APO).</summary>
+    /// <summary>URL del <c>ParametricEQ.txt</c> de una medición (el mismo formato que lee Equalizer APO).</summary>
     public static string ParametricUrl(AutoEqEntry e)
     {
         var segments = e.Path.Split('/').Append($"{e.Path.Split('/')[^1]} ParametricEQ.txt");
@@ -73,7 +73,7 @@ public static partial class AutoEqIndex
         return i < 0 ? PreferredSources.Length : i;
     }
 
-    /// <summary>MinÃºsculas, sin tildes y con la puntuaciÃ³n como espacios: Â«Truthear  GATEÂ» â‰ˆ Â«truthear gateÂ».</summary>
+    /// <summary>Minúsculas, sin tildes y con la puntuación como espacios: «Truthear  GATE» ≈ «truthear gate».</summary>
     private static string Fold(string text)
     {
         var sb = new StringBuilder(text.Length);

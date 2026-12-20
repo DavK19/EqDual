@@ -21,6 +21,7 @@ internal sealed class AutoEqDialog : Window
     private readonly Button _use;
     private readonly DispatcherTimer _debounce;
     private CancellationTokenSource? _searching;
+    private CancellationTokenSource? _downloading; // aparte: escribir en la búsqueda no debe cancelar la descarga
     private bool _nameEdited;
 
     private AutoEqDialog(MainWindow owner, AppHost host, string headphone)
@@ -94,6 +95,7 @@ internal sealed class AutoEqDialog : Window
         {
             _debounce.Stop();
             _searching?.Cancel();
+            _downloading?.Cancel();
         };
         SourceInitialized += (_, _) => UiTheme.ApplyTitleBar(this, owner.Appearance);
     }
@@ -155,9 +157,12 @@ internal sealed class AutoEqDialog : Window
             return;
         }
         _use.IsEnabled = false;
-        _status.Text = $"Descargando la corrección de {entry.Name}…";
+        _query.IsEnabled = false;
+        _results.IsEnabled = false;
+        _debounce.Stop();
         _searching?.Cancel();
-        var cts = _searching = new CancellationTokenSource();
+        _status.Text = $"Descargando la corrección de {entry.Name}…";
+        var cts = _downloading = new CancellationTokenSource();
         try
         {
             var error = await _host.AddAutoEqVariantAsync(_headphone, entry, _variantName.Text, cts.Token);
@@ -170,9 +175,11 @@ internal sealed class AutoEqDialog : Window
         }
         catch (OperationCanceledException)
         {
-            return;
+            return; // solo al cerrar la ventana
         }
         _use.IsEnabled = true;
+        _query.IsEnabled = true;
+        _results.IsEnabled = true;
     }
 
     /// <summary>Abre la búsqueda; devuelve si se agregó una variante.</summary>

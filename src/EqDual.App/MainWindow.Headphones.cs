@@ -143,8 +143,25 @@ public partial class MainWindow
                 : $"Variante activa: «{active.Name}». Al conectar este audífono se aplica sola.";
     }
 
+    /// <summary>
+    /// Antes de cambiar las variantes de un audífono: si su corrección quedó editada sin guardar en el Ecualizador,
+    /// guardarla o descartarla ahora (después apuntaría al archivo de otra variante). Devuelve si se puede seguir.
+    /// </summary>
+    private bool ReleaseCorrectionEdits(string headphone)
+    {
+        if (!_eqIsCorrection || _eqItem != headphone) return true;
+        if (!ConfirmLeaveEq()) return false;
+        EndPreview();
+        return true;
+    }
+
     private void SetVariant(string headphone, string variant)
     {
+        if (!ReleaseCorrectionEdits(headphone))
+        {
+            LoadHeadphones(headphone); // vuelve a marcar la variante activa
+            return;
+        }
         var error = _host.SetActiveVariant(headphone, variant);
         LoadHeadphones(headphone);
         ShowHpError(error);
@@ -154,6 +171,7 @@ public partial class MainWindow
     {
         if (MessageBox.Show(this, $"¿Quitar la variante «{variant}»? Su archivo se conserva en la carpeta correction.",
                 "Quitar variante", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!ReleaseCorrectionEdits(headphone)) return;
         var error = _host.RemoveVariant(headphone, variant);
         LoadHeadphones(headphone);
         ShowHpError(error);
@@ -183,7 +201,7 @@ public partial class MainWindow
     private void AddVariant(string headphone, string suggested, ParametricFilter? extra)
     {
         var name = InputDialog.Ask(this, "Variante nueva", "Nombre de la variante", suggested, n => _host.ValidateVariantName(headphone, n));
-        if (name is null) return;
+        if (name is null || !ReleaseCorrectionEdits(headphone)) return;
         var current = _host.ReadCorrection(headphone);
         if (current.Other.Count > 0)
         {
@@ -200,7 +218,7 @@ public partial class MainWindow
 
     private void HpAutoEq_Click(object sender, RoutedEventArgs e)
     {
-        if (HeadphoneListBox.SelectedItem is not HeadphoneRow row) return;
+        if (HeadphoneListBox.SelectedItem is not HeadphoneRow row || !ReleaseCorrectionEdits(row.Profile.Name)) return;
         if (AutoEqDialog.Show(this, _host, row.Profile.Name)) LoadHeadphones(row.Profile.Name);
     }
 

@@ -25,6 +25,7 @@ public class AutoEqTests
         Assert.Equal(new AutoEqEntry("1MORE Aero (ANC Off)", "HypetheSonics", "GRAS RA0045",
             "HypetheSonics/GRAS RA0045 in-ear/1MORE Aero (ANC Off)"), entries[0]);
         Assert.Null(entries[2].Rig);
+        Assert.Equal("crinacle · 711", entries[4].SourceLabel);
         Assert.Equal(
             "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/oratory1990/in-ear/Truthear%20Gate/Truthear%20Gate%20ParametricEQ.txt",
             AutoEqIndex.ParametricUrl(entries[3]));
