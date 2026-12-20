@@ -143,8 +143,18 @@ Cada fase termina con un tag `vX.Y.0` y un release en GitHub.
 - [x] Indicador en pantalla del ChatMix (sin tomar el foco ni recibir clics).
 - [x] Abrir EqDual.exe con la app ya corriendo abre su ventana.
 - [x] Arranque con Windows (`HKCU\...\Run`) — hecho en la Fase 1.
-- [ ] Publicación: ejecutable único, dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
-- [ ] Medir RAM y CPU en reposo y documentar resultados.
+- [x] Publicación: ejecutable único (4,1 MB), dependiente del runtime (.NET 10 Desktop Runtime), con ReadyToRun.
+- [x] RAM medida (2026-12-19, AMD + 16 núcleos):
+
+      | Situación | En uso (working set) | Privada |
+      |---|---|---|
+      | Reposo (30 s tras arrancar) | ~9 MB | ~25 MB |
+      | Ventana abierta | ~96 MB | ~50 MB |
+      | Tras cerrar la ventana | ~17 MB | ~51 MB |
+
+      Hallazgos: con aceleración por GPU, WPF cargaba el driver gráfico y reservaba ~75 MB en reposo
+      → dibujo por software (`RenderMode.SoftwareOnly`). El GC no corría nunca en reposo → una
+      recolección puntual 10 s después de arrancar y al cerrar la ventana.
 
 ### Fase 5 — Ampliación: mezclador, editor de EQ y EQ simultánea · `v0.5.0`
 Todo lo adicional, al estilo de SteelSeries Sonar (pedido del usuario, 2026-12-19):

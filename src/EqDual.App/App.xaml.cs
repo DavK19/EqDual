@@ -54,6 +54,10 @@ public partial class App : Application
         _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitSignal,
             (_, _) => Dispatcher.BeginInvoke(() => Shutdown()), null, Timeout.Infinite, executeOnlyOnce: true);
 
+        // Dibujo por software: la interfaz es simple, y con aceleración por GPU WPF carga el driver gráfico en el
+        // proceso, que reserva decenas de MB (unos 75 MB con AMD) aunque la app esté en reposo en la bandeja
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
         DispatcherUnhandledException += (_, args) =>
         {
             Log.Error($"Error no controlado: {args.Exception}");
@@ -92,6 +96,16 @@ public partial class App : Application
 
             _openWindow = () => OpenWindow(host, store);
             if (_openRequested) _openWindow();
+
+            // El arranque (enumerar salidas y sesiones de audio, leer archivos) deja basura que el GC, en reposo,
+            // tardaría mucho en recoger (en equipos con muchos núcleos su umbral es alto): se recoge una vez
+            var cleanup = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            cleanup.Tick += (_, _) =>
+            {
+                cleanup.Stop();
+                ReleaseMemory();
+            };
+            cleanup.Start();
         }
         catch (Exception ex)
         {
@@ -140,8 +154,8 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Tras cerrar la ventana: se recoge la memoria de la interfaz y se devuelven a Windows las páginas que ya
-    /// no se usan. Es puntual (solo al cerrar la ventana), así que el coste no importa.
+    /// Se recoge la memoria que ya no se usa y se devuelven a Windows sus páginas. Es puntual (tras arrancar y
+    /// al cerrar la ventana), así que el coste no importa.
     /// </summary>
     private static void ReleaseMemory()
     {
